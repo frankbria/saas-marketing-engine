@@ -68,7 +68,8 @@ and the Postgres migration path need Postgres and Redis:
 
 ```bash
 docker compose -f infra/compose.dev.yml up -d
-# then point the backend at them (compose uses non-default host ports):
+# then point the backend at them (compose uses non-default host ports) and
+# start, or restart, uvicorn in the same shell: settings are read at startup
 export SME_DATABASE_URL=postgresql+psycopg://sme:sme@localhost:5440/sme
 export SME_CELERY_BROKER_URL=redis://localhost:6390/0
 ```
