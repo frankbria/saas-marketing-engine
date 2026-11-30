@@ -40,7 +40,7 @@ Optional services, needed for the media-queue and Postgres tests (they skip them
 otherwise):
 
 ```bash
-docker compose -f infra/compose.dev.yml up -d
+docker compose -f infra/compose.dev.yml up -d --wait   # returns once both are healthy
 # a separate database for the tests: they drop and recreate every table in it
 docker compose -f infra/compose.dev.yml exec postgres createdb -U sme sme_test
 export SME_TEST_POSTGRES_URL=postgresql+psycopg://sme:sme@localhost:5440/sme_test

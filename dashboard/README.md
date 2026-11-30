@@ -8,7 +8,7 @@ dashboard for the SaaS Marketing Engine. Talks to the backend's **private** API
 
 ```bash
 npm install
-npm run dev -- --port 3010   # http://localhost:3010 (the backend's CORS default)
+npm run dev -- --hostname 127.0.0.1 --port 3010   # http://localhost:3010, loopback only
 npm run test         # vitest
 npm run test:coverage # vitest + v8 coverage over lib/ (reported in CI, not gated)
 npm run typecheck    # tsc --noEmit

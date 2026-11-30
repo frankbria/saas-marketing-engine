@@ -60,14 +60,14 @@ uv run pytest
 # dashboard (second terminal)
 cd dashboard
 npm install
-npm run dev -- --port 3010     # http://localhost:3010 (the port the backend's CORS allows)
+npm run dev -- --hostname 127.0.0.1 --port 3010   # http://localhost:3010, loopback only
 ```
 
 SQLite is the default database, so the backend runs with no other services. The media queue
 and the Postgres migration path need Postgres and Redis:
 
 ```bash
-docker compose -f infra/compose.dev.yml up -d
+docker compose -f infra/compose.dev.yml up -d --wait   # returns once both are healthy
 # then point the backend at them (compose uses non-default host ports) and
 # start, or restart, uvicorn in the same shell: settings are read at startup
 export SME_DATABASE_URL=postgresql+psycopg://sme:sme@localhost:5440/sme
