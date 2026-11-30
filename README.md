@@ -53,7 +53,6 @@ optionally Docker for Postgres and Redis.
 ```bash
 # backend
 cd backend
-cp .env.example .env          # fill in what you need; unset secrets fail loudly, not silently
 uv sync
 uv run uvicorn app.main:app --reload --port 8010    # http://localhost:8010/health
 uv run pytest
@@ -71,9 +70,11 @@ and the Postgres migration path need Postgres and Redis:
 docker compose -f infra/compose.dev.yml up -d
 ```
 
-`backend/.env.example` lists every setting with its default. Tests that call paid APIs
-(Anthropic, Stripe) skip themselves unless `SME_ANTHROPIC_API_KEY` or `SME_STRIPE_API_KEY` is set,
-so you can run the whole suite without spending anything.
+Tests that call paid APIs (Anthropic, Stripe) skip themselves unless `SME_ANTHROPIC_API_KEY` or
+`SME_STRIPE_API_KEY` is set, so you can run the whole suite without spending anything. To run
+the app against real services, copy `backend/.env.example` to `backend/.env` and fill it in; it
+lists every setting with its default. Delete any key line you leave blank, because an empty key
+currently counts as set (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 
 ## Contributing
 

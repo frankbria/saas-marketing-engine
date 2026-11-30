@@ -23,14 +23,14 @@ You need Python 3.13 with [uv](https://docs.astral.sh/uv/), Node 24 (`.nvmrc`), 
 Docker for Postgres and Redis.
 
 ```bash
-git clone https://github.com/<you>/saas-marketing-engine.git
+git clone https://github.com/YOUR-USERNAME/saas-marketing-engine.git
 cd saas-marketing-engine
 
-# backend
-cd backend && cp .env.example .env && uv sync && uv run pytest && cd ..
+# backend (the tests need no .env file)
+(cd backend && uv sync && uv run pytest)
 
 # dashboard
-cd dashboard && npm install && npm run test && cd ..
+(cd dashboard && npm install && npm run test)
 
 # git hooks: ruff + black on the backend, eslint + tsc on the dashboard
 pre-commit install
@@ -41,15 +41,19 @@ otherwise):
 
 ```bash
 docker compose -f infra/compose.dev.yml up -d
-export SME_TEST_POSTGRES_URL=postgresql+psycopg://sme:sme@localhost:5440/sme
+# a separate database for the tests: they drop and recreate every table in it
+docker compose -f infra/compose.dev.yml exec postgres createdb -U sme sme_test
+export SME_TEST_POSTGRES_URL=postgresql+psycopg://sme:sme@localhost:5440/sme_test
 export SME_CELERY_BROKER_URL=redis://localhost:6390/0
 ```
 
-The Postgres tests drop and recreate every table in that database, so don't point
-`SME_TEST_POSTGRES_URL` at data you want to keep.
+Never point `SME_TEST_POSTGRES_URL` at a database holding data you want to keep.
 
 **You don't need any paid API keys.** Tests that call Anthropic or Stripe skip unless
-`SME_ANTHROPIC_API_KEY` or `SME_STRIPE_API_KEY` is set. CI doesn't set them either.
+`SME_ANTHROPIC_API_KEY` or `SME_STRIPE_API_KEY` is set. CI doesn't set them either. Copy
+`backend/.env.example` to `backend/.env` only when you want to run the app against real
+services, and delete any key lines you leave blank: today an empty `SME_ANTHROPIC_API_KEY=` or
+`SME_STRIPE_API_KEY=` counts as set, so the paid-API tests run and fail.
 
 ## Making a change
 
@@ -65,14 +69,10 @@ The Postgres tests drop and recreate every table in that database, so don't poin
 6. **Run the checks** locally before you push:
 
    ```bash
-   # backend
-   cd backend
-   uv run ruff check . && uv run black --check .
-   uv run pytest -rs --cov=app --cov-report= && uv run coverage report --fail-under=0
-
-   # dashboard
-   cd dashboard
-   npm run lint && npm run typecheck && npm run test
+   # from the repository root
+   (cd backend && uv run ruff check . && uv run black --check . \
+     && uv run pytest -rs --cov=app --cov-report= && uv run coverage report --fail-under=0)
+   (cd dashboard && npm run lint && npm run typecheck && npm run test)
    ```
 
 ## Pull requests
