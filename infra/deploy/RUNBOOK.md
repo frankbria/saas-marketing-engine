@@ -1,10 +1,9 @@
 # Deploy runbook — SaaS Marketing Engine (S0.5, #80)
 
-Target: the Hostinger dev VPS, `195.35.14.177` (`ssh staging`). Everything here runs **as root on
+Target: the shared dev VPS (`ssh staging`, an SSH host alias you define for it). Everything here runs **as root on
 the box**.
 
-> **This box is shared with four unrelated projects** — dev.autoauthor.app, dev.codeframe.sh,
-> dev.briaanalytics.com, dev.podcaststudiohub.me. Two rules follow, and neither is optional:
+> **This box is shared with four unrelated projects.** Two rules follow, and neither is optional:
 > **never edit an existing nginx vhost**, and **never reload nginx without `nginx -t` first**. A
 > broken reload is an outage for four teams who have nothing to do with this project.
 > `nginx-reload.sh` is the only sanctioned reload path and it always tests first.

@@ -3,7 +3,7 @@
 FastAPI backend for the SaaS Marketing Engine. Two API surfaces (TECH_SPEC §1):
 
 - **private** (`/api/private/*`) — dashboard/operator API, firewalled, no auth in v1
-- **public** (`/api/public/*`) — funnel-ingest (visit/lead/checkout) + Stripe webhook, internet-facing
+- **public** (`/api/funnel/*`, `/api/stripe/webhook`) — funnel-ingest (visit/lead/checkout) + Stripe webhook, internet-facing
 
 ## Develop
 

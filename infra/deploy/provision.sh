@@ -103,7 +103,7 @@ install -d -o root -g www-data -m 755 "$ACME_WEBROOT" "$ACME_WEBROOT/.well-known
 
 say "uv toolchain"
 # Same trap as node, different tool: /usr/local/bin/uv on this box is a symlink into
-# /home/podcastfy/.local/bin (mode 750). A "system path" is not automatically a system install on
+# another user's ~/.local/bin (mode 750). A "system path" is not automatically a system install on
 # a shared box — resolve it and copy the real binary somewhere every user can execute.
 UV_TARGET=/usr/local/lib/sme-uv
 UV_SRC="$(command -v uv || true)"

@@ -354,7 +354,7 @@ for the operator.
 
 ---
 
-## 11. Deployment (Hostinger dev VPS, 195.35.14.177)
+## 11. Deployment (existing dev VPS)
 - **Check port conflicts before binding** — and treat this as a live check, not a documented fact. v1 planned FastAPI `:8010` / dashboard `:3010`; by the time S0.5 (#80) deployed, both had been taken by *other projects on the same box*, so the engine binds **`:8020` (API) and `:3020` (dashboard)**, with `:5555` reserved for Flower. SQLite is a file (no port). `infra/deploy/check-ports.sh` runs on every deploy and `deploy.sh` aborts non-zero on a conflict. See `infra/deploy/PORTS.md` for the full survey.
 - **The box is shared with four unrelated projects.** Never edit an existing nginx vhost; never reload nginx without `nginx -t` first (`infra/deploy/nginx-reload.sh` is the only sanctioned path). "System" paths are not necessarily system installs — `/usr/local/bin/uv` there is a symlink into another user's home — so the deploy builds as the service user and provisioning copies toolchains to root-owned, world-readable locations.
 - **Process supervision:** systemd units `sme-api` (uvicorn + the in-process worker/scheduler) and `sme-dashboard`, both `Restart=always` and enabled at boot. There is no separate Celery worker unit: every `media.*` task routes to the `media` queue consumed by the ephemeral GPU pod, and the `default` queue has no producers.

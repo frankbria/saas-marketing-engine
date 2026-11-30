@@ -27,7 +27,7 @@ EnvironmentFile=/etc/sme/sme.env
 # loopback bind plus ufw IS the boundary. Binding 0.0.0.0 would expose the operator API to the
 # internet the moment someone opened the port. verify-deploy.sh asserts this after every deploy.
 # ${SME_UV_BIN}, not /usr/local/bin/uv: on this box that path is a symlink into
-# /home/podcastfy/.local/bin (mode 750), which the `sme` user cannot traverse — exec fails
+# another user's ~/.local/bin (mode 750), which the `sme` user cannot traverse — exec fails
 # with 203/EXEC. provision.sh installs a copy somewhere root-owned and world-readable.
 #
 # Wrapped in `sh -c` because systemd forbids a variable as the FIRST token of ExecStart — it is

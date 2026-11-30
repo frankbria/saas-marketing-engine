@@ -176,7 +176,7 @@ Everything else is autonomous. Individual posts are not approved pre-publish; a 
 - **Publishing**: API-first — owned blog (file/API write) + Reddit (PRAW) in v1. No browser-automation fallback in v1.
 - **Payments**: Stripe (`cc_sub` subscription; enum keeps trial/freemium for later).
 - **Analytics**: self-hosted funnel + attribution events; revenue derived from Stripe webhooks. No paid analytics SaaS.
-- **Deploy**: Hostinger dev VPS (195.35.14.177); nginx fronts public sites + public API; feature branches → PR to main; pre-commit hooks; idempotent CI/CD.
+- **Deploy**: the existing dev VPS; nginx fronts public sites + public API; feature branches → PR to main; pre-commit hooks; idempotent CI/CD.
 
 ---
 
