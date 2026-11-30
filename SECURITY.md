@@ -8,9 +8,9 @@ SME is pre-1.0. Only the latest commit on `main` gets security fixes.
 
 **Please don't report security problems in public issues, discussions or pull requests.**
 
-Report them privately through GitHub:
-[**Report a vulnerability**](https://github.com/frankbria/saas-marketing-engine/security/advisories/new)
-(the *Security* tab → *Report a vulnerability*).
+Report them privately through GitHub: open the repository's
+[**Security** tab](https://github.com/frankbria/saas-marketing-engine/security) and choose
+**Report a vulnerability**.
 
 Please include:
 

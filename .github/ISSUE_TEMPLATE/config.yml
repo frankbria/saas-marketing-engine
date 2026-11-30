@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/frankbria/saas-marketing-engine/security/advisories/new
-    about: Please report security problems privately, not in a public issue.
+    url: https://github.com/frankbria/saas-marketing-engine/security
+    about: Open the Security tab and choose Report a vulnerability. Please don't use a public issue.
