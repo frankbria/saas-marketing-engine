@@ -68,6 +68,8 @@ def test_heartbeat_settings_bounded(monkeypatch, env, value):
 def test_media_gpu_defaults(monkeypatch):
     # Local .env may set the real key; the defaults under test are everything else.
     monkeypatch.delenv("SME_GPU_API_KEY", raising=False)
+    # CONTRIBUTING has contributors export a separate test broker; this test checks the default.
+    monkeypatch.delenv("SME_CELERY_BROKER_URL", raising=False)
     s = Settings(_env_file=None)
     assert s.celery_broker_url == "redis://localhost:6379/0"
     assert s.gpu_provider == "runpod"

@@ -67,6 +67,7 @@ SQLite is the default database, so the backend runs with no other services. The 
 and the Postgres migration path need Postgres and Redis:
 
 ```bash
+# from the repository root
 docker compose -f infra/compose.dev.yml up -d --wait   # returns once both are healthy
 # then point the backend at them (compose uses non-default host ports) and
 # start, or restart, uvicorn in the same shell: settings are read at startup
