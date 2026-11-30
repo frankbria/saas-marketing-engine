@@ -60,7 +60,7 @@ uv run pytest
 # dashboard (second terminal)
 cd dashboard
 npm install
-npm run dev                   # http://localhost:3010
+npm run dev -- --port 3010     # http://localhost:3010 (the port the backend's CORS allows)
 ```
 
 SQLite is the default database, so the backend runs with no other services. The media queue
@@ -91,5 +91,4 @@ to report it privately.
 
 ## License
 
-<!-- LICENSE: pending the maintainer's choice. -->
-To be announced. Until a `LICENSE` file is added, no license is granted.
+[MIT](LICENSE). The project's name and any logo are not covered by the license.
