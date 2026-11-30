@@ -19,7 +19,7 @@ purpose (postgres `5440`, redis `6390`, flower `5555`; see `infra/compose.dev.ym
 The ephemeral GPU worker binds nothing here — it runs at the provider and connects OUT
 to Redis (`infra/gpu-worker/README.md` for transport rules).
 
-## Conflict check — Hostinger dev VPS (195.35.14.177)
+## Conflict check — the shared dev VPS
 
 **This box is shared with four unrelated projects.** Treat every port and every nginx vhost on it
 as someone else's until proven otherwise.
@@ -28,11 +28,11 @@ Survey taken 2026-08-10 (`ss -ltnp`, `docker ps`, `ls /etc/nginx/sites-enabled`)
 
 | Port | Owner | Note |
 |------|-------|------|
-| `:8010` | `narrative-staging-backend` container | **was our planned API port** |
-| `:3010` | podcastfy `next-server` (dev.podcaststudiohub.me) | **was our planned dashboard port** |
-| `:3011`, `:6381` | narrative-staging frontend + redis containers | |
-| `:8000`, `:3002` | `/opt/auto-author` deployment | |
-| `:14100`, `:14200` | dev.codeframe.sh | |
+| `:8010` | another project's backend container | **was our planned API port** |
+| `:3010` | another project's Next.js server | **was our planned dashboard port** |
+| `:3011`, `:6381` | another project's frontend + redis containers | |
+| `:8000`, `:3002` | another project's deployment | |
+| `:14100`, `:14200` | another project | |
 | `:5432`, `:6379` | PostgreSQL 16, Redis — **localhost, reused by us** (NFR-3) | |
 | `:80`, `:443` | nginx 1.24 — 5 vhosts for the other projects | |
 | **`:8020`, `:3020`, `:5555`** | **free — SME claims these** | |

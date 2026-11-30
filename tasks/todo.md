@@ -11,19 +11,19 @@ HTTP-only vhost and explicitly defers `nginx -s reload`, TLS, and remote copy as
 (`backend/app/modules/setup/site.py`). Every deploy is manual SSH, and nothing restarts the API
 after a reboot — which is the practical blocker between "CI is green" and "S6.4 (#34) can start".
 
-## Survey of the target box (195.35.14.177, 2026-08-10)
+## Survey of the target box (shared dev VPS, 2026-08-10)
 
 The box is **shared with four unrelated projects**. This is the dominant constraint.
 
 | Fact | Consequence |
 |---|---|
-| `:8010` → narrative-staging backend container; `:3010` → podcastfy `next-server` | **`PORTS.md` is stale.** Its "all three free" note is from 2026-06-09. |
+| `:8010` and `:3010` → other projects' backend and Next.js containers | **`PORTS.md` is stale.** Its "all three free" note is from 2026-06-09. |
 | `:8020`, `:3020`, `:5555` free | SME's new ports. |
-| nginx 1.24, 5 vhosts serving dev.autoauthor.app / dev.codeframe.sh / dev.briaanalytics.com / dev.podcaststudiohub.me | **Never edit an existing vhost. Never reload without `nginx -t` first** — a bad config takes down four other projects. |
+| nginx 1.24, 5 vhosts serving the other projects' dev sites | **Never edit an existing vhost. Never reload without `nginx -t` first** — a bad config takes down four other projects. |
 | certbot installed, `certbot.timer` active, 4 live certs | Renewal infrastructure already exists; we add a deploy hook, not a timer. |
 | ufw allows only 22/80/443 | Loopback binding + ufw *is* the NFR-1 private boundary. |
 | Postgres 16 + Redis on localhost; `uv` at /usr/local/bin; node 20 default but **24.13.0 under nvm** | Reuse per NFR-3. The dashboard build needs the nvm node 24 path, not the default. |
-| `/opt/auto-author` uses `releases/<ts>` + a `current` symlink | Mirror the box's existing release convention. |
+| Another project on the box uses `releases/<ts>` + a `current` symlink | Mirror the box's existing release convention. |
 
 ## Decisions taken (forced moves, not architectural forks)
 
@@ -116,7 +116,7 @@ assumptions that only fail when a different user runs the code**:
 
 1. `StartLimitIntervalSec`/`StartLimitBurst` in `[Service]` — systemd ignores them there with only
    a log warning, so the crash-loop throttle silently did not exist.
-2. `/usr/local/bin/uv` is a symlink into `/home/podcastfy/.local/bin` (0750) — a per-user install
+2. `/usr/local/bin/uv` is a symlink into `another user's ~/.local/bin` (0750) — a per-user install
    wearing a system-path costume.
 3. Building as root put the venv's interpreter under `/root/.local/share/uv` (0700) → `203/EXEC`
    with every file on disk looking correct. **Fixed structurally: build user == runtime user.**
