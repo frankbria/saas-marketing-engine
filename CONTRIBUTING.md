@@ -44,10 +44,13 @@ docker compose -f infra/compose.dev.yml up -d --wait   # returns once both are h
 # a separate database for the tests: they drop and recreate every table in it
 docker compose -f infra/compose.dev.yml exec postgres createdb -U sme sme_test
 export SME_TEST_POSTGRES_URL=postgresql+psycopg://sme:sme@localhost:5440/sme_test
-export SME_CELERY_BROKER_URL=redis://localhost:6390/0
+# Redis database 1, so the tests never touch the dev backend's queue (database 0)
+export SME_CELERY_BROKER_URL=redis://localhost:6390/1
 ```
 
-Never point `SME_TEST_POSTGRES_URL` at a database holding data you want to keep.
+Never point `SME_TEST_POSTGRES_URL` at a database holding data you want to keep. The media
+tests also clear the `media` queue on their Redis database, so keep it separate from the one a
+running backend uses.
 
 **You don't need any paid API keys.** Tests that call Anthropic or Stripe skip unless
 `SME_ANTHROPIC_API_KEY` or `SME_STRIPE_API_KEY` is set. CI doesn't set them either. Copy
