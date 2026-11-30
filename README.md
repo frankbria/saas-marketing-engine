@@ -55,7 +55,7 @@ optionally Docker for Postgres and Redis.
 cd backend
 uv sync
 uv run uvicorn app.main:app --reload --port 8010    # http://localhost:8010/health
-uv run pytest
+SME_CELERY_BROKER_URL=redis://localhost:6390/1 uv run pytest   # keeps tests off your real Redis queue
 
 # dashboard (second terminal)
 cd dashboard

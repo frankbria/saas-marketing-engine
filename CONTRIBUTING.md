@@ -26,7 +26,9 @@ Docker for Postgres and Redis.
 git clone https://github.com/YOUR-USERNAME/saas-marketing-engine.git
 cd saas-marketing-engine
 
-# backend (the tests need no .env file)
+# backend (the tests need no .env file). The broker URL keeps the tests off any Redis a
+# running SME instance uses; with nothing on port 6390 the Redis tests simply skip.
+export SME_CELERY_BROKER_URL=redis://localhost:6390/1
 (cd backend && uv sync && uv run pytest)
 
 # dashboard
@@ -44,8 +46,7 @@ docker compose -f infra/compose.dev.yml up -d --wait   # returns once both are h
 # a separate database for the tests: they drop and recreate every table in it
 docker compose -f infra/compose.dev.yml exec postgres createdb -U sme sme_test
 export SME_TEST_POSTGRES_URL=postgresql+psycopg://sme:sme@localhost:5440/sme_test
-# Redis database 1, so the tests never touch the dev backend's queue (database 0)
-export SME_CELERY_BROKER_URL=redis://localhost:6390/1
+# the tests keep using Redis database 1 (set above), never the dev backend's database 0
 ```
 
 Never point `SME_TEST_POSTGRES_URL` at a database holding data you want to keep. The media
