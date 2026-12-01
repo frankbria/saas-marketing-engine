@@ -205,7 +205,8 @@ const inFlight = button.disabled;
 submit(); // a second click while in flight must not send a second lead
 realSetTimeout(() => {
   console.log(JSON.stringify({ inFlight, leads: leads.length, errorHidden: error.hidden,
-    errorText: error.textContent, buttonDisabled: button.disabled, form: form.innerHTML, email: form.email.value }));
+    errorText: error.textContent, buttonDisabled: button.disabled, form: form.innerHTML,
+    email: form.email.value }));
 }, 50);
 """
 
