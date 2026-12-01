@@ -75,11 +75,9 @@ export SME_DATABASE_URL=postgresql+psycopg://sme:sme@localhost:5440/sme
 export SME_CELERY_BROKER_URL=redis://localhost:6390/0
 ```
 
-Tests that call paid APIs (Anthropic, Stripe) skip themselves unless `SME_ANTHROPIC_API_KEY` or
-`SME_STRIPE_API_KEY` is set, so you can run the whole suite without spending anything. To run
-the app against real services, copy `backend/.env.example` to `backend/.env` and fill it in; it
-lists every setting with its default. Delete any key line you leave blank, because an empty key
-currently counts as set (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+Tests that call paid APIs (Anthropic, Stripe) skip when the corresponding API key is blank or
+unset. To run the app against real services, copy `backend/.env.example` to `backend/.env` and
+fill in the settings you need.
 
 ## Contributing
 
