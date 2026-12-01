@@ -145,6 +145,22 @@ def test_render_autoescapes_ai_copy():
     assert "&lt;script&gt;" in html
 
 
+def test_render_signup_shows_error_state_instead_of_unconditional_thanks():
+    """Issue #150: a failed signup must not thank the visitor. The page carries an inline error
+    element, gates the thank-you on `r.ok`, handles network failures, and disables the submit
+    button while the request is in flight."""
+    html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")
+
+    assert 'id="email-error"' in html  # inline error element, hidden until a signup fails
+    assert 'role="alert"' in html  # announced to screen readers when it appears
+    # the thank-you only follows an OK response; HTTP errors (fetch resolves on those) are errors
+    assert "r.ok" in html
+    assert html.index("r.ok") < html.index("Thanks")
+    assert ".catch(" in html  # network failure -> error state, not silence
+    assert "submitButton.disabled = true" in html  # no double submit while in flight
+    assert "submitButton.disabled = false" in html  # visitor can try again after an error
+
+
 # ---- build (static export) + deploy (nginx) ------------------------------------------------
 
 
