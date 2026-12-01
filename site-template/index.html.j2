@@ -28,6 +28,8 @@
     ul.value-props li { padding: 0.4rem 0 0.4rem 1.75rem; position: relative; }
     ul.value-props li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
     .cta { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+    #email-error { flex-basis: 100%; margin: 0; color: #b91c1c; font-size: 0.95rem; }
+    #email-capture button:disabled { opacity: 0.6; cursor: not-allowed; }
     button, input[type="email"] {
       font: inherit; padding: 0.75rem 1.25rem; border-radius: 8px; border: 1px solid #ccc;
     }
@@ -52,6 +54,7 @@
       </form>
       <!-- <StripeCheckout>: starts Checkout carrying client_reference_id (Stripe session is S2.3) -->
       <button id="checkout" type="button">Subscribe</button>
+      <p id="email-error" role="alert" hidden></p>
     </div>
   </main>
 
@@ -80,9 +83,9 @@
         if (extra) Object.assign(p, extra);
         return JSON.stringify(p);
       }
-      function post(path, body) {
+      function post(path, body, signal) {
         return fetch(API + "/api/funnel/" + SLUG + path, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: body
+          method: "POST", headers: { "Content-Type": "application/json" }, body: body, signal: signal
         });
       }
 
@@ -91,11 +94,36 @@
 
       // --- <EmailCapture>: fire `signup` (lead) on submit ---
       var form = document.getElementById("email-capture");
+      var emailError = document.getElementById("email-error");
+      var submitButton = form.querySelector("button[type=submit]");
+      var SIGNUP_TIMEOUT_MS = 10000;
+      function failSignup(message) {
+        emailError.textContent = message;
+        emailError.hidden = false;
+        submitButton.disabled = false;
+      }
       form.addEventListener("submit", function (e) {
         e.preventDefault();
-        post("/lead", payload({ email: form.email.value })).then(function () {
-          form.innerHTML = "<p>Thanks — check your inbox.</p>";
-        });
+        if (submitButton.disabled) return;
+        submitButton.disabled = true;
+        emailError.hidden = true;
+        var controller = new AbortController();
+        var timer = setTimeout(function () { controller.abort(); }, SIGNUP_TIMEOUT_MS);
+        post("/lead", payload({ email: form.email.value }), controller.signal)
+          .then(function (r) {
+            if (!r.ok) {
+              failSignup(r.status === 422
+                ? "We couldn't sign you up. Check your email address and try again."
+                : "We couldn't sign you up right now. Please try again in a moment.");
+              return;
+            }
+            emailError.hidden = true;
+            form.innerHTML = "<p>Thanks — check your inbox.</p>";
+          })
+          .catch(function () {
+            failSignup("Something went wrong. Please check your connection and try again.");
+          })
+          .then(function () { clearTimeout(timer); });
       });
 
       // --- <StripeCheckout>: redirect to Checkout with client_reference_id = first_touch_token ---
