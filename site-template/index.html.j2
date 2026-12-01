@@ -35,6 +35,10 @@
     #checkout { background: var(--primary); }
     #email-capture button { background: var(--accent); }
     form#email-capture { display: flex; gap: 0.5rem; }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
   </style>
 </head>
 <body>
@@ -47,7 +51,8 @@
     <div class="cta">
       <!-- <EmailCapture>: POSTs the public funnel /lead endpoint, fires the `signup` event -->
       <form id="email-capture">
-        <input type="email" name="email" placeholder="you@example.com" required />
+        <label for="email-input" class="sr-only">Email address</label>
+        <input id="email-input" type="email" name="email" placeholder="you@example.com" required />
         <button type="submit">{{ content.cta_label }}</button>
       </form>
       <!-- <StripeCheckout>: starts Checkout carrying client_reference_id (Stripe session is S2.3) -->
