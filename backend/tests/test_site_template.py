@@ -205,7 +205,7 @@ const inFlight = button.disabled;
 submit(); // a second click while in flight must not send a second lead
 realSetTimeout(() => {
   console.log(JSON.stringify({ inFlight, leads: leads.length, errorHidden: error.hidden,
-    errorText: error.textContent, buttonDisabled: button.disabled, form: form.innerHTML }));
+    errorText: error.textContent, buttonDisabled: button.disabled, form: form.innerHTML, email: form.email.value }));
 }, 50);
 """
 
@@ -251,7 +251,8 @@ def test_signup_failure_shows_error_not_thanks_and_allows_retry(scenario, messag
     assert r["inFlight"] is True
     assert r["leads"] == 1
     assert r["form"] != _THANKS  # never thank a visitor whose signup failed
-    assert r["form"] == ""  # form untouched, so the typed email is kept
+    assert r["form"] == ""  # form not replaced
+    assert r["email"] == "a@b.co"  # the typed email is kept for the retry
     assert r["errorHidden"] is False
     assert message in r["errorText"]
     assert r["buttonDisabled"] is False  # visitor can try again
