@@ -243,6 +243,20 @@ class Settings(BaseSettings):
             )
         return v
 
+    @field_validator(
+        "vault_key",
+        "anthropic_api_key",
+        "gpu_api_key",
+        "elevenlabs_api_key",
+        "stripe_webhook_secret",
+        "stripe_api_key",
+        "smtp_password",
+        mode="before",
+    )
+    @classmethod
+    def _blank_secret_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_csv(cls, v: object) -> object:

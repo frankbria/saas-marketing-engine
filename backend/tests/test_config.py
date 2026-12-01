@@ -10,6 +10,29 @@ from pydantic import SecretStr
 from app.config import Settings
 
 
+@pytest.mark.parametrize(
+    "field",
+    [
+        "vault_key",
+        "anthropic_api_key",
+        "gpu_api_key",
+        "elevenlabs_api_key",
+        "stripe_webhook_secret",
+        "stripe_api_key",
+        "smtp_password",
+    ],
+)
+def test_optional_secret_treats_blank_env_as_unset(monkeypatch, field):
+    env = f"SME_{field.upper()}"
+    for empty in ("", " \t "):
+        monkeypatch.setenv(env, empty)
+        assert getattr(Settings(_env_file=None), field) is None
+    monkeypatch.setenv(env, " test-key-placeholder ")
+    secret = getattr(Settings(_env_file=None), field)
+    assert isinstance(secret, SecretStr)
+    assert secret.get_secret_value() == " test-key-placeholder "
+
+
 def test_cors_origins_default():
     assert Settings().cors_origins == ["http://localhost:3010"]
 
