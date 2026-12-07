@@ -145,6 +145,14 @@ def test_render_autoescapes_ai_copy():
     assert "&lt;script&gt;" in html
 
 
+def test_render_labels_email_input():
+    """Email input has an associated visually hidden <label> for screen readers."""
+    html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")
+    assert '<label for="email-input" class="sr-only">Email address</label>' in html
+    assert 'id="email-input"' in html
+    assert ".sr-only" in html
+
+
 # ---- build (static export) + deploy (nginx) ------------------------------------------------
 
 
