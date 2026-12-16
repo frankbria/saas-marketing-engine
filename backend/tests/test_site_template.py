@@ -5,6 +5,11 @@ network (the AI copy call is injected, exactly like the S1.2 brand tests). The i
 makes a real Anthropic call and is skipped unless SME_ANTHROPIC_API_KEY is set.
 """
 
+import json
+import re
+import shutil
+import subprocess
+
 import pytest
 from sqlalchemy import event
 from sqlmodel import Session, SQLModel, create_engine
@@ -143,6 +148,115 @@ def test_render_autoescapes_ai_copy():
     )
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_render_signup_shows_error_state_instead_of_unconditional_thanks():
+    """Issue #150: a failed signup must not thank the visitor. The page carries an inline error
+    element, gates the thank-you on `r.ok`, handles network failures, and disables the submit
+    button while the request is in flight."""
+    html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")
+
+    assert 'id="email-error"' in html  # inline error element, hidden until a signup fails
+    assert 'role="alert"' in html  # announced to screen readers when it appears
+    # the thank-you only follows an OK response; HTTP errors (fetch resolves on those) are errors
+    assert "r.ok" in html
+    assert html.index("r.ok") < html.index("Thanks")
+    assert ".catch(" in html  # network failure -> error state, not silence
+    assert "submitButton.disabled = true" in html  # no double submit while in flight
+    assert "submitButton.disabled = false" in html  # visitor can try again after an error
+
+
+# Runs the rendered page's inline script in Node against a minimal DOM stub, so the signup
+# handler's behaviour (not just its text) is checked. Scenarios drive the stubbed `fetch`.
+_SIGNUP_HARNESS = r"""
+const scenario = process.argv[process.argv.length - 1];
+const script = require("fs").readFileSync(0, "utf8");
+const realSetTimeout = setTimeout;
+const make = (extra) => Object.assign({ listeners: {}, hidden: false, disabled: false,
+  textContent: "", innerHTML: "",
+  addEventListener(t, fn) { this.listeners[t] = fn; } }, extra);
+const button = make({});
+const form = make({ email: { value: "a@b.co" }, querySelector: () => button });
+const error = make({ hidden: true });
+const els = { "email-capture": form, "email-error": error, checkout: make({}) };
+const leads = [];
+const respond = {
+  ok: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({}) }),
+  422: () => Promise.resolve({ ok: false, status: 422 }),
+  429: () => Promise.resolve({ ok: false, status: 429 }),
+  500: () => Promise.resolve({ ok: false, status: 500 }),
+  network: () => Promise.reject(new TypeError("Failed to fetch")),
+};
+global.document = { cookie: "", getElementById: (id) => els[id] };
+global.window = {};
+global.location = { search: "" };
+global.fetch = (url, opts) => {
+  if (!url.endsWith("/lead")) return respond.ok();
+  leads.push(JSON.parse(opts.body).email);
+  if (scenario !== "hang") return respond[scenario]();
+  return new Promise((_, reject) =>
+    opts.signal.addEventListener("abort", () => reject(new Error("aborted"))));
+};
+global.setTimeout = (fn, ms) => realSetTimeout(fn, ms === 10000 ? 0 : ms);
+(0, eval)(script);
+const submit = () => form.listeners.submit({ preventDefault() {} });
+submit();
+const inFlight = button.disabled;
+submit(); // a second click while in flight must not send a second lead
+realSetTimeout(() => {
+  console.log(JSON.stringify({ inFlight, leads: leads.length, errorHidden: error.hidden,
+    errorText: error.textContent, buttonDisabled: button.disabled, form: form.innerHTML,
+    email: form.email.value }));
+}, 50);
+"""
+
+_THANKS = "<p>Thanks — check your inbox.</p>"
+
+
+def _run_signup(scenario):
+    html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")
+    script = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
+    out = subprocess.run(
+        ["node", "-e", _SIGNUP_HARNESS, scenario],
+        input=script,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="requires node to run the page script")
+def test_signup_success_thanks_visitor_and_locks_button_in_flight():
+    r = _run_signup("ok")
+    assert r["inFlight"] is True  # button disabled while the request is pending
+    assert r["leads"] == 1  # the second submit while in flight was ignored
+    assert r["form"] == _THANKS
+    assert r["errorHidden"] is True
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="requires node to run the page script")
+@pytest.mark.parametrize(
+    ("scenario", "message"),
+    [
+        ("422", "Check your email address"),
+        ("429", "try again in a moment"),
+        ("500", "try again in a moment"),
+        ("network", "check your connection"),
+        ("hang", "check your connection"),  # stalled request is aborted by the timeout
+    ],
+)
+def test_signup_failure_shows_error_not_thanks_and_allows_retry(scenario, message):
+    r = _run_signup(scenario)
+    assert r["inFlight"] is True
+    assert r["leads"] == 1
+    assert r["form"] != _THANKS  # never thank a visitor whose signup failed
+    assert r["form"] == ""  # form not replaced
+    assert r["email"] == "a@b.co"  # the typed email is kept for the retry
+    assert r["errorHidden"] is False
+    assert message in r["errorText"]
+    assert r["buttonDisabled"] is False  # visitor can try again
 
 
 # ---- build (static export) + deploy (nginx) ------------------------------------------------
