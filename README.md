@@ -2,9 +2,13 @@
 
 SME takes a finished SaaS codebase and stands up and runs the marketing and monetization around
 it: a landing site, a Stripe payment funnel, content across owned and social channels, and an
-attributed revenue dashboard. People step in at only two gates: account, payment and domain
-setup, and a pre-launch QA click-through. Everything between and after those gates runs on a
-schedule.
+attributed revenue dashboard. A person steps in at three points:
+1. approving the AI's strategy (brief, brand and pricing);
+2. setting up accounts, payment and the domain;
+3. a pre-launch QA click-through.
+
+After go-live, content runs on a schedule. "Autonomous" covers the blog, Reddit, YouTube and the podcast;
+X and Instagram are human-assisted. See [What it does to the outside world](#what-it-does-to-the-outside-world).
 
 It is built for **one owner running several of their own products**. It is not a multi-tenant
 SaaS: there is no tenant auth or per-customer isolation, by design (see [`PRD.md`](PRD.md) §1).
@@ -31,8 +35,31 @@ SaaS: there is no tenant auth or per-customer isolation, by design (see [`PRD.md
  live product with an attributed funnel and revenue dashboard
 ```
 
-Posts are not approved one by one. A random sample is spot-checked asynchronously, every
-channel has a kill switch, and anything published can be retracted.
+Posts are not approved one by one. The first per channel and a random 10% are spot-checked after
+publishing, every channel has a kill switch, and anything published can be retracted.
+
+## What it does to the outside world
+
+Each run of SME acts on real accounts with your keys. Here is every external effect in the code, and what
+gates it.
+
+| Effect | When | Gate |
+|---|---|---|
+| **Anthropic API calls** (Claude Opus for strategy, brand, pricing and site copy; Haiku for per-file code summaries; the content generator and critic) | Strategy, setup, and every crank | Strategy and setup run when started from the dashboard. The crank runs unattended on each live product's cadence. Optional per-product monthly cap `token_budget_cents_month` (**default 0 = unlimited**). |
+| **Stripe Product and recurring Price** created | Once per product, in setup | Only after you approve the strategy. Test or live mode follows the key you set (`sk_test_…` / `sk_live_…`). Customers pay through Stripe Checkout on the landing site. |
+| **Landing site and nginx vhost** written to the product workspace | Setup | Reloading nginx, TLS and DNS are yours to do (scripts in `infra/deploy/`). |
+| **Blog posts and podcast episodes** written to the product's site (with the RSS feed rebuilt) | Every crank, unattended | Channel enabled, not paused, product live |
+| **Reddit self-posts** to the subreddit configured for the channel | Every crank, unattended | As above, plus the AI critic and a deterministic guard |
+| **YouTube uploads** (public short videos) | Every crank, unattended | As above |
+| **ElevenLabs narration** (billed) for videos and podcasts | When video or podcast content is generated | `SME_ELEVENLABS_API_KEY` set |
+| **RunPod GPU pod** rented for video rendering and podcast music beds, then torn down after 10 idle minutes | When media jobs are queued | `SME_GPU_API_KEY` and a pod template set. Optional monthly cap `media_gpu_monthly_cap_cents` (**default 0 = unlimited**), checked against an estimated per-minute rate. |
+| **Welcome email** to each captured lead, plus alert and digest emails to you | Lead capture, alerts, digests | SMTP configured. No drips or retries in v1. |
+
+It **doesn't** buy ads, register domains or create accounts; those are on your setup checklist. Published items
+aren't approved one by one. The first item on each channel and a random 10% are flagged for review *after*
+publishing, and anything published can be retracted.
+
+Before pointing it at live keys, set both monthly caps and leave Stripe in test mode until the QA gate passes.
 
 ## Repository layout
 
@@ -80,6 +107,11 @@ Tests that call paid APIs (Anthropic, Stripe) skip themselves unless `SME_ANTHRO
 the app against real services, copy `backend/.env.example` to `backend/.env` and fill it in; it
 lists every setting with its default. Delete any key line you leave blank, because an empty key
 currently counts as set (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+
+## CI
+
+`ci.yml` runs tests on pull requests and pushes to `main`. Nothing deploys or publishes on merge. The GLM
+review bot (`glm-review.yml`) runs on pull requests except Markdown-only ones and calls a paid model API.
 
 ## Contributing
 
