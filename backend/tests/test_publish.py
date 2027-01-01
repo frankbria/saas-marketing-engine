@@ -911,3 +911,19 @@ def test_registered_provider_grant_failure_fences_channel(session, monkeypatch, 
     assert any("oauth_refresh_failed" in r.getMessage() for r in caplog.records)
     # the fail-safe alert must not leak the seeded refresh token / client secret into the log
     assert not any("rtok" in r.getMessage() or "csec" in r.getMessage() for r in caplog.records)
+
+
+def test_switching_on_approval_catches_ready_and_scheduled_articles(session):
+    product = _product(session, domain="example.com")
+    channel = _channel(session, product.id)
+    due = _item(session, product.id, channel.id)
+    assert pace_content(session, NOW) == [due]
+    ready = _item(session, product.id, channel.id)
+    channel.require_approval = True
+    session.commit()
+    assert pace_content(session, NOW) == []
+    assert publish_scheduled(session, NOW) == []
+    for item in (ready, due):
+        assert item.status == ContentItemStatus.AWAITING_APPROVAL
+        assert item.scheduled_for is None and item.idempotency_key is None
+        assert item.revision == 1

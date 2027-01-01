@@ -264,6 +264,33 @@ Module skeleton under `app/` (`modules/{strategy,setup,qa,crank,metrics}`, `chan
   and every *blocking* item is `pass` (409 listing the offending ords otherwise; non-blocking fails
   never block).
 
+### Review blog articles before publishing
+
+Use the product's Article review panel above the calendar or the following private API calls.
+The hold defaults to off. With an existing strategy and brand kit, create channels using
+`POST /api/private/channels/{product_id}/setup?hold_blog=true` to require review from the
+first blog article. This runs the normal budgeted channel setup. Subsequent setup runs
+preserve the channel setting.
+
+1. `GET /api/private/channels/{product_id}` and select the blog ID. For an existing blog,
+   `PATCH /api/private/channels/{product_id}/{channel_id}/approval` with
+   `{"require_approval":true}`. Turning it off later leaves pending articles held.
+2. `POST /api/private/crank/{product_id}?channel_id={channel_id}` queues the normal
+   budgeted generation and critic. Before launch, only a held blog in setup_ready,
+   setup_done or QA is eligible. The scheduler still cranks only live products.
+3. `GET /api/private/content/{product_id}/pending` returns articles that passed both gates.
+   Use the item's id and revision. The dashboard's Refresh articles button checks again.
+4. Optionally `PATCH /api/private/content/{product_id}/{item_id}` with
+   `{"revision":1,"title":"A new title","body":"Edited **Markdown**."}`.
+   The deterministic guard runs again. Use the returned revision for subsequent requests.
+5. `GET /api/private/content/{product_id}/{item_id}/preview?revision=2` returns JSON
+   containing `html`. The dashboard uses a sandboxed frame, without tracking or writes
+   to the public tree. Remote images and web fonts are blocked in preview.
+6. `POST /api/private/content/{product_id}/{item_id}/approve` with `{"revision":2}`
+   (use the actual revision, including 1 if unedited) or POST to `/reject` instead.
+   A stale revision returns 409. Rejection is final. Approved articles wait for a live
+   product and normal pacing. Tracked links are fixed before approval.
+
 ### Scheduled crank (S4.1)
 
 - `modules/crank/crank.py` — `enqueue_due_cranks`: one `crank` job per LIVE product whose cadence
@@ -280,7 +307,7 @@ Module skeleton under `app/` (`modules/{strategy,setup,qa,crank,metrics}`, `chan
   scoped by `(product_id, channel_id, content_type)`. Full pipeline state set (`generated →
   critic_passed/failed → guard_failed → scheduled → published → retracted`); nullable seam columns
   (`critic_*`, `idempotency_key`, `scheduled_for`, `published_at`, `external_url`, `error`) are
-  pre-seeded so S4.3–S4.7 need no `ALTER TABLE` (no Alembic in v1). The one post-hoc column,
+  pre-seeded so S4.3–S4.7 need no `ALTER TABLE` (no Alembic in v1). An example post-hoc column,
   `spot_check` (S4.9), is added to existing DBs by `db._backfill_additive_columns` (a guarded,
   idempotent `ADD COLUMN` in `init_db`) rather than Alembic.
 - `modules/crank/generate.py` (S4.9 spot-check) — on persist, flags the channel's **first** item

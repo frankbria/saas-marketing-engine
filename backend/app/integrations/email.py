@@ -90,6 +90,7 @@ def _digest_body(digest: dict, alerts: list[dict]) -> str:
         lines.append(
             f"  {row['channel_type']}: published={row['published']} "
             f"failed={row['failed']} reach={row['reach']}"
+            f" awaiting_approval={row.get('awaiting_approval',0)}"
         )
     lines.append("")
     if alerts:

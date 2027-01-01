@@ -119,3 +119,21 @@ def test_backfill_skips_when_table_absent(tmp_path):
     engine = create_engine(f"sqlite:///{db}")
     _backfill_additive_columns(engine)  # no content_item table yet → create_all's job, not ours
     assert "content_item" not in inspect(engine).get_table_names()
+
+
+def test_old_rows_keep_automatic_publishing(tmp_path):
+    engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
+    columns = {
+        "channel": "require_approval",
+        "job_run": "require_approval",
+        "content_item": "revision",
+    }
+    with engine.begin() as conn:
+        for table in columns:
+            conn.execute(text(f"CREATE TABLE {table} (id INTEGER PRIMARY KEY)"))
+            conn.execute(text(f"INSERT INTO {table} VALUES (1)"))
+    _backfill_additive_columns(engine)
+    _backfill_additive_columns(engine)
+    with engine.connect() as conn:
+        for table, column in columns.items():
+            assert conn.execute(text(f"SELECT id, {column} FROM {table}")).one() == (1, 0)

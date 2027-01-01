@@ -34,6 +34,9 @@ _ADDITIVE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("product", "privacy_url", "TEXT"),
     ("product", "cta_note", "TEXT"),
     ("product", "button_color", "TEXT"),
+    ("channel", "require_approval", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("job_run", "require_approval", "BOOLEAN NOT NULL DEFAULT 0"),
+    ("content_item", "revision", "INTEGER NOT NULL DEFAULT 0"),
     ("content_item", "spot_check", "BOOLEAN NOT NULL DEFAULT 0"),  # S4.9
     ("content_item", "media_ref", "TEXT"),  # S5.1: nullable — pre-video rows have no media
 )

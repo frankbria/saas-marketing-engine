@@ -4,6 +4,9 @@ import type { ContentItemStatus } from "@/lib/api"
 // colour then fails `tsc` instead of silently landing in a muted fallback — which is how
 // `rendering` and `render_failed` went unstyled for two phases (S5.2.1, #83).
 const STATUS_BADGE: Record<ContentItemStatus, string> = {
+  awaiting_approval: "bg-amber-100 text-amber-900",
+  approved: "bg-teal-100 text-teal-800",
+  rejected: "bg-red-100 text-red-800",
   generated: "bg-sky-100 text-sky-800",
   critic_passed: "bg-teal-100 text-teal-800",
   critic_failed: "bg-red-100 text-red-800",

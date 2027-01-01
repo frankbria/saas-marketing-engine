@@ -31,6 +31,7 @@ class JobRun(SQLModel, table=True):
     # Nullable, no FK — matches product_id's v1 convention; null on product-level jobs (crank/setup)
     channel_id: int | None = Field(default=None, index=True)
     content_type: str | None = None  # ContentType value: social|blog|video|podcast
+    require_approval: bool = False  # preserve the hold through fan-out and retries
     kind: str = Field(index=True)
     status: JobStatus = Field(default=JobStatus.QUEUED, index=True)
     attempts: int = 0

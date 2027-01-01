@@ -59,6 +59,7 @@ class Channel(SQLModel, table=True):
     account_ref: str | None = None  # handle/username once the human creates the account
     connect_state: ConnectState = Field(default=ConnectState.PENDING)
     daily_cap: int | None = None  # per-channel pacing cap (§7); None = unset
+    require_approval: bool = False
     paused: bool = False  # per-channel kill switch (S4.6)
     profile_json: str | None = None  # folded {handle, bio, profile_copy, warmup_note}, JSON-encoded
     created_at: datetime = Field(default_factory=_utcnow)

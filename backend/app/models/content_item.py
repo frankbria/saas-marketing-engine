@@ -19,6 +19,9 @@ class ContentItemStatus(StrEnum):
     """Full pipeline state set (TECH_SPEC §8.2). S4.2 sets only GENERATED; the rest come later."""
 
     GENERATED = "generated"  # S4.2: produced by a generator, not yet vetted
+    AWAITING_APPROVAL = "awaiting_approval"
+    APPROVED = "approved"
+    REJECTED = "rejected"
     CRITIC_PASSED = "critic_passed"  # S4.3: critic score >= threshold + safety_pass
     CRITIC_FAILED = "critic_failed"  # S4.3: below threshold after max regenerations
     GUARD_FAILED = "guard_failed"  # S4.4: blocklist/claim-trace hard block
@@ -34,6 +37,7 @@ class ContentItemStatus(StrEnum):
 # novelty (a rejected/failed item shouldn't shape the next generation, only real prior content).
 _TERMINAL_FAILURE = frozenset(
     {
+        ContentItemStatus.REJECTED,
         ContentItemStatus.CRITIC_FAILED,
         ContentItemStatus.GUARD_FAILED,
         ContentItemStatus.PUBLISH_FAILED,
@@ -54,6 +58,7 @@ class ContentItem(SQLModel, table=True):
     product_id: int = Field(index=True)  # no FK in v1
     channel_id: int = Field(index=True)
     content_type: str  # ContentType value: social|blog (video|podcast in Phase B)
+    revision: int = 0  # zero for automatic items, starts at one on entry to review
     status: ContentItemStatus = Field(default=ContentItemStatus.GENERATED, index=True)
 
     title: str | None = None  # blog headline; None for social (body is the whole post)

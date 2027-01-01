@@ -75,7 +75,11 @@ def in_flight_crank(session: Session, product_id: int) -> JobRun | None:
 
 
 def enqueue_manual_crank(
-    session: Session, product_id: int, channel_id: int | None = None
+    session: Session,
+    product_id: int,
+    channel_id: int | None = None,
+    *,
+    require_approval: bool = False,
 ) -> JobRun | None:
     """Enqueue an operator-triggered crank, or return None if one is already in flight.
 
@@ -85,7 +89,13 @@ def enqueue_manual_crank(
     with _ENQUEUE_LOCK:
         if in_flight_crank(session, product_id) is not None:
             return None
-        return enqueue(session, MANUAL_CRANK_KIND, product_id=product_id, channel_id=channel_id)
+        return enqueue(
+            session,
+            MANUAL_CRANK_KIND,
+            product_id=product_id,
+            channel_id=channel_id,
+            require_approval=require_approval,
+        )
 
 
 class ContentType(StrEnum):
@@ -179,12 +189,15 @@ def _run_crank(job: JobRun, session: Session) -> int:
     channels = eligible_channels(session, product.id, job.channel_id)
 
     for channel in channels:
+        if job.require_approval and channel.type != ChannelType.BLOG:
+            continue
         for content_type in _CHANNEL_CONTENT_TYPES.get(channel.type, ()):
             # add (not enqueue) — the worker commits these atomically with the crank's DONE status,
             # so a crank that fails mid-fan-out re-runs cleanly without orphaned children.
             session.add(
                 JobRun(
                     kind="generate",
+                    require_approval=job.require_approval or channel.require_approval,
                     product_id=product.id,
                     channel_id=channel.id,
                     content_type=content_type.value,

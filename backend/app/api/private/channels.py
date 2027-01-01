@@ -30,6 +30,7 @@ from app.db import get_session
 from app.models import (
     SELF_MANAGED_TYPES,
     Channel,
+    ChannelType,
     ConnectState,
     LifecycleState,
     Product,
@@ -166,7 +167,7 @@ def _mark_connected(
 
 
 @router.post("/{product_id}/setup", status_code=202)
-def trigger_channel_setup(product_id: int, session: SessionDep) -> dict:
+def trigger_channel_setup(product_id: int, session: SessionDep, hold_blog: bool = False) -> dict:
     """Enqueue channel-account prep (profiles + human checklist). Gated like other setup jobs."""
     product = _require_product(session, product_id)
     if product.lifecycle_state not in (
@@ -179,7 +180,7 @@ def trigger_channel_setup(product_id: int, session: SessionDep) -> dict:
         )
     if not product.brand_json:
         raise HTTPException(status_code=400, detail="brand kit not generated yet")
-    job = enqueue(session, "setup_channels", product_id=product_id)
+    job = enqueue(session, "setup_channels", product_id=product_id, require_approval=hold_blog)
     return {"job_id": job.id, "status": job.status}
 
 
@@ -409,3 +410,21 @@ def update_checklist_item(
     session.commit()
     session.refresh(item)
     return item
+
+
+class ApprovalSetting(BaseModel):
+    require_approval: bool
+
+
+@router.patch("/{product_id}/{channel_id}/approval")
+def set_approval(
+    product_id: int, channel_id: int, payload: ApprovalSetting, session: SessionDep
+) -> Channel:
+    channel = _require_channel(session, product_id, channel_id)
+    if channel.type != ChannelType.BLOG:
+        raise HTTPException(409, "Only blog articles support approval")
+    channel.require_approval = payload.require_approval
+    channel.updated_at = datetime.now(UTC)
+    session.commit()
+    session.refresh(channel)
+    return channel

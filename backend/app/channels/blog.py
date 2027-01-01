@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import json
 import re
+from base64 import b64encode
+from pathlib import Path
 
 from markdown_it import MarkdownIt
 from markupsafe import Markup
@@ -26,6 +28,7 @@ from app.site_pages import (
     install_theme,
     installed_assets,
     refresh_index,
+    stylesheet,
     templates,
     write_file,
 )
@@ -67,6 +70,42 @@ def _external_url(product: Product, post_slug: str) -> str:
     return f"{base}/blog/{post_slug}"
 
 
+def render_article(
+    item: ContentItem, product: Product, channel: Channel, root: Path, *, preview: bool = False
+) -> str:
+    title = item.title or "Untitled"
+    meta = json.loads(item.meta_json or "{}") or {}
+    tokens = _markdown.parse(item.body)
+    # Compare the visible heading, ignoring emphasis and links. Leave later headings alone.
+    if tokens and tokens[0].type == "heading_open" and tokens[0].tag == "h1":
+        heading = "".join(child.content for child in tokens[1].children or [])
+        if heading.split() == title.split():
+            del tokens[:3]  # heading_open, inline, heading_close
+    # The page supplies its own h1. Keep the Markdown body subordinate to it.
+    for token in tokens:
+        if token.tag == "h1":
+            token.tag = "h2"
+    css = None
+    logo = None
+    if preview:
+        theme = product.site_theme or product.generated_site_theme or DEFAULT_THEME
+        css = stylesheet(SiteTheme.model_validate(theme), product.button_color)
+        if "logo.png" in installed_assets(root) and not (root / "logo.png").is_symlink():
+            logo = "data:image/png;base64," + b64encode((root / "logo.png").read_bytes()).decode()
+    return templates.get_template("articles.html.j2").render(
+        product=product,
+        assets=installed_assets(root),
+        preview=preview,
+        css=css,
+        logo=logo,
+        api_base_url=settings.public_api_base_url.rstrip("/"),
+        attribution=(utm_params(product, channel, item) if product.external_signup_url else {}),
+        title=title,
+        description=meta.get("meta_description") or title,
+        body=Markup(_markdown.renderer.render(tokens, _markdown.options, {})),
+    )
+
+
 class BlogAdapter:
     type = ChannelType.BLOG
     credential_key = None  # owned site: no external credential
@@ -84,30 +123,8 @@ class BlogAdapter:
         self, item: ContentItem, product: Product, channel: Channel, creds: str | None
     ) -> PublishResult:
         post_slug = _post_slug(item)
-        title = item.title or "Untitled"
-        meta = json.loads(item.meta_json or "{}") or {}
-        tokens = _markdown.parse(item.body)
-        # Compare the visible heading, ignoring emphasis and links. Leave later headings alone.
-        if tokens and tokens[0].type == "heading_open" and tokens[0].tag == "h1":
-            heading = "".join(child.content for child in tokens[1].children or [])
-            if heading.split() == title.split():
-                del tokens[:3]  # heading_open, inline, heading_close
-        # The page supplies its own h1. Keep the Markdown body subordinate to it.
-        for token in tokens:
-            if token.tag == "h1":
-                token.tag = "h2"
         with edit_site(product) as root:
-            page = templates.get_template("articles.html.j2").render(
-                product=product,
-                assets=installed_assets(root),
-                api_base_url=settings.public_api_base_url.rstrip("/"),
-                attribution=(
-                    utm_params(product, channel, item) if product.external_signup_url else {}
-                ),
-                title=title,
-                description=meta.get("meta_description") or title,
-                body=Markup(_markdown.renderer.render(tokens, _markdown.options, {})),
-            )
+            page = render_article(item, product, channel, root)
             if not (root / "site.css").exists():
                 # First publication can predate the landing build on an older site.
                 theme = product.site_theme or product.generated_site_theme or DEFAULT_THEME

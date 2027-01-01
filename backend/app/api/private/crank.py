@@ -65,12 +65,20 @@ def trigger_crank(
     product = session.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="product not found")
-    if product.lifecycle_state != LifecycleState.LIVE:
-        raise HTTPException(
-            status_code=409,
-            detail=f"product is {product.lifecycle_state}, not live; "
-            "the crank runs only after go-live",
-        )
+    prelaunch = product.lifecycle_state != LifecycleState.LIVE
+    if prelaunch:
+        held = [
+            ch for ch in eligible_channels(session, product_id, channel_id) if ch.require_approval
+        ]
+        if (
+            product.lifecycle_state
+            not in (LifecycleState.SETUP_READY, LifecycleState.SETUP_DONE, LifecycleState.QA)
+            or len(held) != 1
+        ):
+            raise HTTPException(
+                409, "Product is not live. Select a blog with approval enabled during setup or QA."
+            )
+        channel_id = held[0].id
 
     # Reported up front so the operator gets the job id they are waiting on. The authoritative,
     # race-free check is inside `enqueue_manual_crank` below — this one is for the message.
@@ -98,7 +106,7 @@ def trigger_crank(
             "autonomous, unpaused, and not in a failed connection state)",
         )
 
-    job = enqueue_manual_crank(session, product_id, channel_id)
+    job = enqueue_manual_crank(session, product_id, channel_id, require_approval=prelaunch)
     if job is None:  # lost the race against a concurrent click or the scheduler's tick
         raise HTTPException(
             status_code=409,

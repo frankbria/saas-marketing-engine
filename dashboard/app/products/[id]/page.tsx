@@ -8,6 +8,7 @@ import {
   getSpotCheckQueue,
   getStrategy,
   listChannels,
+  pendingArticles,
   listPublishedContent,
   type Channel,
   type ContentItem,
@@ -17,6 +18,7 @@ import {
   type StrategyBrief,
 } from "@/lib/api"
 
+import { ArticleReview } from "./article-review"
 import { ChannelSetup } from "./channel-setup"
 import { ContentCalendar } from "./content-calendar"
 import { Funnel } from "./funnel"
@@ -108,14 +110,20 @@ export default async function ProductDetailPage({
       <h1 className="text-xl font-medium">{product.name}</h1>
 
       {["qa", "live", "paused"].includes(product.lifecycle_state) ? (
-        <p className="break-words text-sm text-muted-foreground">
-          Signup (locked after setup) — {product.external_signup_url ?? "Local checkout"}
+        <p className="text-sm break-words text-muted-foreground">
+          Signup (locked after setup) —{" "}
+          {product.external_signup_url ?? "Local checkout"}
         </p>
       ) : (
         <SignupSettings id={productId} url={product.external_signup_url} />
       )}
       <Funnel productId={productId} external={!!product.external_signup_url} />
 
+      <ArticleReview
+        productId={productId}
+        blog={channels.find((c) => c.type === "blog")}
+        drafts={await pendingArticles(productId).catch(() => null)}
+      />
       <ContentCalendar productId={productId} />
 
       {brief ? (
