@@ -11,9 +11,9 @@ describe("new product token budget", () => {
     },
   )
 
-  it("keeps the entered cap in cents", () => {
+  it.each(["1250", "1250.0", "1.25e3"])("keeps %s in whole cents", (value) => {
     const data = new FormData()
-    data.set("token_budget_cents_month", "1250")
+    data.set("token_budget_cents_month", value)
     expect(readTokenBudget(data)).toBe(1250)
   })
 
