@@ -14,9 +14,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 from sqlmodel import Session, select
 
+from app.ai.client import LandingCopy
 from app.db import get_session
 from app.models.product import LifecycleState, MonetizationModel, Product
-from app.site_theme import SiteTheme
+from app.site_theme import Color, SiteTheme
 from app.workspace import create_workspace, remove_workspace
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -31,18 +32,29 @@ def slugify(name: str) -> str:
 
 class SiteConfig(BaseModel):
     site_theme: SiteTheme | None = None
+    landing_copy: LandingCopy | None = None
+    button_color: Color | None = None
+    pricing_url: str | None = None
+    terms_url: str | None = None
+    privacy_url: str | None = None
+    cta_note: str | None = Field(default=None, max_length=160)
     external_signup_url: str | None = None
 
-    @field_validator("external_signup_url")
+    @field_validator("cta_note")
     @classmethod
-    def _https_signup(cls, value: str | None) -> str | None:
+    def _note(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
+
+    @field_validator("external_signup_url", "pricing_url", "terms_url", "privacy_url")
+    @classmethod
+    def _https_link(cls, value: str | None) -> str | None:
         if not value or not (value := value.strip()):
             return None
         if not re.match(r"^https://[^/\\?#]", value, re.I) or re.search(r"[\s\\\x00-\x1f]", value):
-            raise ValueError("Enter an absolute HTTPS signup URL")
+            raise ValueError("Enter an absolute HTTPS URL")
         url = HttpUrl(value)
         if url.username or url.password:
-            raise ValueError("Signup URLs must not contain credentials")
+            raise ValueError("Site URLs must not contain credentials")
         return value
 
 
@@ -133,16 +145,18 @@ def update_product(product_id: int, payload: ProductUpdate, session: SessionDep)
         raise HTTPException(status_code=404, detail="product not found")
     prev_amount, prev_interval = product.price_amount_cents, product.price_interval
     changes = payload.model_dump(exclude_unset=True)
-    if (
-        changes.get("external_signup_url", product.external_signup_url)
-        != product.external_signup_url
+    if payload.landing_copy:
+        changes["landing_copy"] = payload.landing_copy.model_dump()
+    if any(
+        changes[key] != getattr(product, key)
+        for key in changes.keys() & SiteConfig.model_fields.keys()
     ):
         if product.lifecycle_state in (
             LifecycleState.QA,
             LifecycleState.LIVE,
             LifecycleState.PAUSED,
         ):
-            raise HTTPException(status_code=409, detail="signup URL is locked after setup")
+            raise HTTPException(status_code=409, detail="site settings are locked after setup")
         product.smoke_test_json = None
         product.launch_checklist_json = None
     for field, value in changes.items():

@@ -10,7 +10,7 @@ Managed Agents. Each call returns (data, cost_cents) so the worker can sum cost 
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 import anthropic
 from pydantic import BaseModel, Field
@@ -97,7 +97,20 @@ class BrandKit(BaseModel):
     visual_seeds: list[str]  # palette / imagery seed cues for the site template (§6)
 
 
-class SiteContent(BaseModel):
+CopyText = Annotated[str, Field(min_length=1, pattern=r"\S")]
+
+
+class LandingCopy(BaseModel):
+    """The same validated copy is used for product edits and model output."""
+
+    headline: CopyText
+    subhead: CopyText
+    value_props: list[CopyText] = Field(min_length=1)
+    meta_description: CopyText
+    cta_label: CopyText = "Sign up"
+
+
+class SiteContent(LandingCopy):
     """Landing-site copy slots + concrete design tokens (S2.1, §6.1).
 
     The AI fills these from the product's Brand Kit; the site-template layout/plumbing stay
@@ -105,10 +118,9 @@ class SiteContent(BaseModel):
     template can drop them straight into CSS custom properties. `font_family` is a full CSS stack.
     """
 
-    headline: str
-    subhead: str
-    value_props: list[str] = Field(min_length=1)  # benefit bullets
-    cta_label: str  # primary call-to-action button label, e.g. "Start free"
+    # Older generators have only a subhead. Use it verbatim as their description.
+    meta_description: CopyText = Field(default_factory=lambda data: data.get("subhead", ""))
+    cta_label: CopyText
     primary_color: Color
     accent_color: Color
     background_color: Color = "#FFFFFF"
@@ -366,7 +378,8 @@ def generate_site_content(
         f"Brand tone: {brand_kit.tone}\n"
         f"Brand voice: {voice}\n"
         f"Visual seeds (palette/imagery cues): {seeds}\n\n"
-        "Write the landing-page copy (headline, subhead, a few value-prop bullets, a CTA label) "
+        "Write the landing-page copy (headline, subhead, a few value-prop bullets, a CTA label "
+        "and a concise meta description) "
         "on-brand for this voice, and pick background, contrasting text, primary and accent as "
         "#RRGGBB hex grounded in the visual seeds, and a CSS font stack that fits the brand."
     )

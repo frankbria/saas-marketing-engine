@@ -4,6 +4,14 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, model_validator
 
+DEFAULT_THEME = {
+    "background_color": "#FFFFFF",
+    "text_color": "#111111",
+    "primary_color": "#1F3B3A",
+    "accent_color": "#C2410C",
+    "font_family": "system-ui, sans-serif",
+}
+
 Color = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]
 # Restrict each family to simple names, optionally enclosed in matching quotes.
 _WORD = r"-?[A-Za-z_][A-Za-z0-9_-]*"

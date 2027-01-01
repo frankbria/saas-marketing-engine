@@ -1,0 +1,6 @@
+{% if product and (product.terms_url or product.privacy_url) %}
+<footer class="legal">
+  {% if product.terms_url %}<a href="{{ product.terms_url }}">Terms</a>{% endif %}
+  {% if product.privacy_url %}<a href="{{ product.privacy_url }}">Privacy</a>{% endif %}
+</footer>
+{% endif %}

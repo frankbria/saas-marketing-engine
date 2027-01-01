@@ -52,6 +52,13 @@ class Product(SQLModel, table=True):
     marketing_domain: str | None = None
     external_signup_url: str | None = None
     site_theme: dict[str, str] | None = Field(default=None, sa_type=JSON)
+    landing_copy: dict[str, str | list[str]] | None = Field(default=None, sa_type=JSON)
+    generated_site_theme: dict[str, str] | None = Field(default=None, sa_type=JSON)
+    pricing_url: str | None = None
+    terms_url: str | None = None
+    privacy_url: str | None = None
+    cta_note: str | None = None
+    button_color: str | None = None
     token_budget_cents_month: int = Field(default=0, ge=0)  # per-product hard cap (§5)
 
     # Crank cadence (S4.1): how often the scheduler enqueues a crank for this product.

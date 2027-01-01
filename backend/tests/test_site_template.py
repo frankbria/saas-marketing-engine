@@ -467,6 +467,80 @@ def test_real_generate_reserves_budget_for_synthesis(session, workspace, monkeyp
 # ---- worker path ---------------------------------------------------------------------------
 
 
+def test_seed_copy_without_brand(session, workspace, monkeypatch):
+    product = _make_product(session, brand=False)
+    monkeypatch.setattr(site_mod, "_GENERATE", lambda *args: pytest.fail("unexpected generation"))
+    with _client(session) as client:
+        payload = {
+            "landing_copy": {
+                "headline": "Write your first chapter",
+                "subhead": "Give your ideas a home.",
+                "value_props": ["Organize notes", "Outline a draft"],
+                "meta_description": "Turn notes into chapters.",
+            },
+            "pricing_url": "https://example.com/pricing",
+            "terms_url": "https://example.com/terms",
+            "privacy_url": "https://example.com/privacy",
+            "button_color": "#C2410C",
+            "cta_note": "No card needed",
+        }
+        path = f"/api/private/products/{product.id}"
+        assert client.patch(path, json=payload).status_code == 200
+        assert client.post(f"/api/private/setup/{product.id}/site").status_code == 202
+        run_due_jobs(session)
+        root = workspace / "ws" / product.slug / "site"
+        html = (root / "index.html").read_text()
+        assert "Write your first chapter" in html and ">Sign up</button>" in html
+
+
+def test_worker_saves_copy_and_rebuilds_for_free(session, workspace, monkeypatch):
+    product = _make_product(session, domain="example.com", budget=55)
+    calls = []
+
+    def generate(*args):
+        calls.append(1)
+        return _stub_content(headline=f"Edition {len(calls)}", meta_description="Try it"), 55
+
+    monkeypatch.setattr(site_mod, "_GENERATE", generate)
+    first = enqueue(session, "setup_site", product_id=product.id)
+    run_due_jobs(session)
+    root = workspace / "ws" / product.slug / "site"
+    html = (root / "index.html").read_text()
+    css = (root / "site.css").read_text()
+    assert first.token_cost_cents == 55
+    second = enqueue(session, "setup_site", product_id=product.id)
+    run_due_jobs(session)
+    assert second.status == JobStatus.DONE and second.token_cost_cents == 0
+    assert len(calls) == 1 and "Edition 1" in html
+    assert (root / "index.html").read_text() == html
+    assert (root / "site.css").read_text() == css
+    with _client(session) as client:
+        path = f"/api/private/products/{product.id}"
+        copy = client.get(path).json()["landing_copy"]
+        assert copy["headline"] == "Edition 1" and copy["meta_description"] == "Try it"
+        copy.update(headline="A <script> & B", meta_description='A "quote"')
+        patch = {
+            "landing_copy": copy,
+            "pricing_url": "https://example.com/pricing",
+            "cta_note": "No card needed",
+            "button_color": "#C2410C",
+        }
+        assert client.patch(path, json=patch).status_code == 200
+        rebuild = f"/api/private/setup/{product.id}/site"
+        assert client.post(rebuild).status_code == 202
+        run_due_jobs(session)
+        updated = (root / "index.html").read_text()
+        assert "A &lt;script&gt; &amp; B" in updated and len(calls) == 1
+        assert 'name="description" content="A &#34;quote&#34;"' in updated
+        assert 'href="https://example.com/pricing"' in updated and "No card needed" in updated
+        assert "#C2410C" in (root / "site.css").read_text()
+        assert client.patch(path, json={"token_budget_cents_month": 110}).status_code == 200
+        assert client.post(rebuild + "?regenerate=true").status_code == 202
+        run_due_jobs(session)
+        assert len(calls) == 2
+        assert client.get(path).json()["landing_copy"]["headline"] == "Edition 2"
+
+
 def test_worker_runs_handler_and_records_cost(session, workspace, monkeypatch):
     product = _make_product(session)
     monkeypatch.setattr(site_mod, "_GENERATE", lambda p, k, pos, r: (_stub_content(), 55))

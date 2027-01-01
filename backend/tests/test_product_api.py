@@ -101,6 +101,29 @@ def test_exact_site_theme(client):
     assert c.patch(path, json={"site_theme": None}).json()["site_theme"] is None
 
 
+def test_landing_settings(client):
+    c, _ = client
+    copy = dict(
+        headline="Title", subhead="Details", value_props=["Benefit"], meta_description="Intro"
+    )
+    product = c.post("/api/private/products", json={"name": "Sample", "landing_copy": copy}).json()
+    assert product["landing_copy"]["headline"] == "Title"
+    path = f"/api/private/products/{product['id']}"
+    for key in ("pricing_url", "privacy_url", "terms_url"):
+        for bad in ("http://example.com", "javascript:alert(1)", "https://user@example.com"):
+            assert c.patch(path, json={key: bad}).status_code == 422
+        assert c.patch(path, json={key: ""}).json()[key] is None
+    for edit in (
+        {"headline": " "},
+        {"value_props": []},
+        {"value_props": [""]},
+        {"meta_description": ""},
+    ):
+        assert c.patch(path, json={"landing_copy": {**copy, **edit}}).status_code == 422
+    assert c.patch(path, json={"button_color": "red;"}).status_code == 422
+    assert c.patch(path, json={"cta_note": "a" * 200}).status_code == 422
+
+
 def test_list_and_get(client):
     c, _ = client
     pid = c.post("/api/private/products", json={"name": "Widget"}).json()["id"]

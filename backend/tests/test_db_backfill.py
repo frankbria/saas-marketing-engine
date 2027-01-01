@@ -21,6 +21,15 @@ def test_site_settings_preserve_existing_products(tmp_path):
         conn.execute(text("INSERT INTO product VALUES (1, 'Widget')"))
     _backfill_additive_columns(engine)
     _backfill_additive_columns(engine)
+    assert {
+        "landing_copy",
+        "generated_site_theme",
+        "pricing_url",
+        "terms_url",
+        "privacy_url",
+        "cta_note",
+        "button_color",
+    } <= _columns(engine, "product")
     with engine.connect() as conn:
         row = conn.execute(text("SELECT name, external_signup_url, site_theme FROM product")).one()
         assert row == ("Widget", None, None)

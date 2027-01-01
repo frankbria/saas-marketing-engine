@@ -20,8 +20,16 @@ from app.config import settings
 from app.models import Channel, ContentItem, Product
 from app.models.channel import ChannelType
 from app.modules.metrics.utm import utm_params
-from app.site_pages import POST_SLUG, edit_site, install_theme, refresh_index, templates, write_file
-from app.site_theme import SiteTheme
+from app.site_pages import (
+    POST_SLUG,
+    edit_site,
+    install_theme,
+    installed_assets,
+    refresh_index,
+    templates,
+    write_file,
+)
+from app.site_theme import DEFAULT_THEME, SiteTheme
 
 
 class _ArticleMarkdown(MarkdownIt):
@@ -88,25 +96,22 @@ class BlogAdapter:
         for token in tokens:
             if token.tag == "h1":
                 token.tag = "h2"
-        page = templates.get_template("articles.html.j2").render(
-            product=product,
-            api_base_url=settings.public_api_base_url.rstrip("/"),
-            attribution=utm_params(product, channel, item) if product.external_signup_url else {},
-            title=title,
-            description=meta.get("meta_description") or title,
-            body=Markup(_markdown.renderer.render(tokens, _markdown.options, {})),
-        )
         with edit_site(product) as root:
+            page = templates.get_template("articles.html.j2").render(
+                product=product,
+                assets=installed_assets(root),
+                api_base_url=settings.public_api_base_url.rstrip("/"),
+                attribution=(
+                    utm_params(product, channel, item) if product.external_signup_url else {}
+                ),
+                title=title,
+                description=meta.get("meta_description") or title,
+                body=Markup(_markdown.renderer.render(tokens, _markdown.options, {})),
+            )
             if not (root / "site.css").exists():
                 # First publication can predate the landing build on an older site.
-                theme = product.site_theme or {
-                    "background_color": "#FFFFFF",
-                    "text_color": "#111111",
-                    "primary_color": "#1F3B3A",
-                    "accent_color": "#C2410C",
-                    "font_family": "system-ui, sans-serif",
-                }
-                install_theme(root, SiteTheme.model_validate(theme))
+                theme = product.site_theme or product.generated_site_theme or DEFAULT_THEME
+                install_theme(root, SiteTheme.model_validate(theme), product.button_color)
             blog_dir = root / "blog"
             blog_dir.mkdir(exist_ok=True)
             write_file(blog_dir / f"{post_slug}.html", page)
