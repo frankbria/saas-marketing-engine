@@ -38,7 +38,7 @@ from app.ai.client import (
 )
 from app.ai.pricing import cost_cents
 from app.config import settings
-from app.models import Product, StrategyBrief
+from app.models import LifecycleState, Product, StrategyBrief
 from app.modules.strategy.brief import month_to_date_cost_cents
 from app.worker import handler
 from app.workspace import workspace_path
@@ -74,10 +74,17 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def render_site(slug: str, content: SiteContent, *, api_base_url: str) -> str:
+def render_site(
+    slug: str, content: SiteContent, *, api_base_url: str, external_signup_url: str | None = None
+) -> str:
     """Render the landing page HTML for one product. Pure: template + injected content only."""
     template = _env.get_template(_TEMPLATE_NAME)
-    return template.render(slug=slug, content=content, api_base_url=api_base_url)
+    return template.render(
+        slug=slug,
+        content=content,
+        api_base_url=api_base_url,
+        external_signup_url=external_signup_url,
+    )
 
 
 def build_site(product: Product, content: SiteContent) -> Path:
@@ -87,7 +94,12 @@ def build_site(product: Product, content: SiteContent) -> Path:
     tree is nginx's document root, so a rebuild of a live site must never expose a half-written
     page. Same reason those adapters have always done it.
     """
-    html = render_site(product.slug, content, api_base_url=settings.public_api_base_url)
+    html = render_site(
+        product.slug,
+        content,
+        api_base_url=settings.public_api_base_url,
+        external_signup_url=product.external_signup_url,
+    )
     site_dir = workspace_path(product.slug) / "site"
     site_dir.mkdir(parents=True, exist_ok=True)
     tmp = site_dir / ".index.html.tmp"
@@ -269,6 +281,10 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
     site_dir = build_site(product, content)
     if product.marketing_domain:
         deploy_site(product, site_dir)
+        # External signup has no payment setup job. Channel prep can still run in setup_done.
+        if product.external_signup_url and product.lifecycle_state == LifecycleState.SETUP_READY:
+            product.lifecycle_state = LifecycleState.SETUP_DONE
+            product.updated_at = _utcnow()
     return cost
 
 

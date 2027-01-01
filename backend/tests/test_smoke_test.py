@@ -104,6 +104,51 @@ def _seed(
         return product.id
 
 
+def test_external_signup_launch(ctx):
+    app, engine = ctx
+    pid = _seed(engine, price=None, stripe_price_id=None, build=False)
+    url = "https://example.com/start?a=1&b=2"
+    with Session(engine) as session:
+        product = session.get(Product, pid)
+        product.external_signup_url = url
+        session.commit()
+        site_mod.build_site(product, _stub_content())
+        index = workspace.workspace_path(product.slug) / "site" / "index.html"
+    html = index.read_text()
+    assert 'href="https://example.com/start?a=1&amp;b=2"' in html
+    assert html.count("<a ") == 1
+    for text in (
+        "<form",
+        "Subscribe",
+        "/checkout",
+        "/lead",
+        "first_touch_token",
+        "document.cookie",
+    ):
+        assert text not in html
+    qa = f"/api/private/qa/{pid}"
+    with TestClient(app) as client:
+        for bad in (
+            html.replace("<a ", "<span "),
+            html.replace("/start?", "/wrong?"),
+            html.replace('count("/click");', ""),
+            html + "<form></form>",
+        ):
+            index.write_text(bad)
+            assert not client.post(f"{qa}/smoke-test").json()["passed"]
+        index.write_text(html)
+        assert client.post(f"{qa}/smoke-test").json()["passed"]
+        index.write_text(html.replace("/start?", "/wrong?"))
+        assert client.post(f"{qa}/launch-checklist").status_code == 409
+        index.write_text(html)
+        assert client.post(f"{qa}/smoke-test").json()["passed"]
+        result = client.post(f"{qa}/launch-checklist")
+        assert result.status_code == 200
+        assert all(item["ready"] for item in result.json()["items"][:4])
+        assert "Stripe" not in result.text
+    assert _real_funnel_rows(engine) == (0, 0)
+
+
 def _state(engine, product_id: int) -> LifecycleState:
     with Session(engine) as s:
         return s.get(Product, product_id).lifecycle_state

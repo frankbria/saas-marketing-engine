@@ -104,6 +104,31 @@ def _stub(checklist: QaChecklist, cost: int = 7):
 # --- worker wiring + persistence ---------------------------------------------------------------
 
 
+@pytest.mark.parametrize("external", [False, True])
+def test_qa_prompt_matches_signup_flow(session, monkeypatch, external):
+    from types import SimpleNamespace
+
+    product = _make_product_with_brief(session)
+    url = "https://example.com/trial"
+    product.external_signup_url = url if external else None
+    brief = session.exec(select(StrategyBrief)).one()
+    prompts = []
+
+    def parse(**kwargs):
+        prompts.append(kwargs["messages"][0]["content"])
+        return SimpleNamespace(
+            content=[SimpleNamespace(type="text", parsed_output=_checklist())],
+            usage=SimpleNamespace(input_tokens=100, output_tokens=50),
+        )
+
+    client = SimpleNamespace(messages=SimpleNamespace(parse=parse))
+    monkeypatch.setattr(checklist_mod, "build_client", lambda: client)
+    checklist_mod._real_generate(product, brief, remaining_cents=10000)
+    assert (url in prompts[0]) == external
+    assert ("Stripe" in prompts[0]) != external
+    assert ("$29.00" in prompts[0]) != external
+
+
 def test_generate_persists_ordered_rows(session):
     product = _make_product_with_brief(session)
     job = enqueue(session, "qa_checklist", product_id=product.id)

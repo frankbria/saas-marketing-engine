@@ -4,7 +4,13 @@ import { formatReach } from "@/lib/utils"
 // S6.1: attributed funnel + revenue. Fetches its own data (unlike sibling sections, which receive
 // already-fetched props) since it 404s independently of the rest of the page until the S6.1
 // pipeline (webhook attribution + rollup endpoint) has produced data for this product.
-export async function Funnel({ productId }: { productId: number }) {
+export async function Funnel({
+  productId,
+  external,
+}: {
+  productId: number
+  external: boolean
+}) {
   let funnel: Funnel | null = null
   try {
     funnel = await getFunnel(productId)
@@ -22,32 +28,42 @@ export async function Funnel({ productId }: { productId: number }) {
   const revenueCents = funnel?.revenue_cents ?? 0
   const rows = funnel?.rows ?? []
 
+  const clicks = stages.clicks ?? 0
   const isEmpty =
     stages.published === 0 &&
     stages.reach === 0 &&
     stages.visits === 0 &&
-    stages.signups === 0 &&
-    stages.paid === 0 &&
-    revenueCents === 0
+    (external
+      ? clicks === 0
+      : stages.signups === 0 && stages.paid === 0 && revenueCents === 0)
 
   const maxStageCount = Math.max(
     stages.published,
     stages.reach,
     stages.visits,
-    stages.signups,
-    stages.paid,
+    ...(external ? [clicks] : [stages.signups, stages.paid]),
     1
   )
 
   return (
     <section className="flex flex-col gap-4">
       <h2 className="text-sm font-semibold">Funnel</h2>
+      {external && (
+        <p className="text-sm text-muted-foreground">
+          Trial clicks count outgoing links opened. The product tracks signups
+          and payments separately.
+        </p>
+      )}
 
       {isEmpty ? (
         <p className="text-sm text-muted-foreground">No funnel activity yet</p>
       ) : (
         <>
-          <div className="grid grid-cols-6 gap-2">
+          <div
+            className={
+              external ? "grid grid-cols-4 gap-2" : "grid grid-cols-6 gap-2"
+            }
+          >
             {/* Key and label finally agree: `published` is one row per published item. It was
                 `impressions` until S6.1.1 (#88), and that name is what let a publish count pass
                 as audience for six stories (S6.2.1/#79). */}
@@ -66,17 +82,27 @@ export async function Funnel({ productId }: { productId: number }) {
               value={stages.visits.toLocaleString()}
               barPct={(stages.visits / maxStageCount) * 100}
             />
-            <StageTile
-              label="Signups"
-              value={stages.signups.toLocaleString()}
-              barPct={(stages.signups / maxStageCount) * 100}
-            />
-            <StageTile
-              label="Paid"
-              value={stages.paid.toLocaleString()}
-              barPct={(stages.paid / maxStageCount) * 100}
-            />
-            <StageTile label="Revenue" value={formatCents(revenueCents)} />
+            {external ? (
+              <StageTile
+                label="Trial clicks"
+                value={clicks.toLocaleString()}
+                barPct={(clicks / maxStageCount) * 100}
+              />
+            ) : (
+              <>
+                <StageTile
+                  label="Signups"
+                  value={stages.signups.toLocaleString()}
+                  barPct={(stages.signups / maxStageCount) * 100}
+                />
+                <StageTile
+                  label="Paid"
+                  value={stages.paid.toLocaleString()}
+                  barPct={(stages.paid / maxStageCount) * 100}
+                />
+                <StageTile label="Revenue" value={formatCents(revenueCents)} />
+              </>
+            )}
           </div>
 
           <table className="w-full text-sm">
@@ -87,9 +113,15 @@ export async function Funnel({ productId }: { productId: number }) {
                 <th className="py-1 pr-2 font-medium">Published</th>
                 <th className="py-1 pr-2 font-medium">Reach</th>
                 <th className="py-1 pr-2 font-medium">Visits</th>
-                <th className="py-1 pr-2 font-medium">Signups</th>
-                <th className="py-1 pr-2 font-medium">Paid</th>
-                <th className="py-1 pr-2 font-medium">Revenue</th>
+                {external ? (
+                  <th className="py-1 pr-2 font-medium">Trial clicks</th>
+                ) : (
+                  <>
+                    <th className="py-1 pr-2 font-medium">Signups</th>
+                    <th className="py-1 pr-2 font-medium">Paid</th>
+                    <th className="py-1 pr-2 font-medium">Revenue</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -109,11 +141,21 @@ export async function Funnel({ productId }: { productId: number }) {
                   </td>
                   <td className="py-2 pr-2">{formatReach(row.reach)}</td>
                   <td className="py-2 pr-2">{row.visits.toLocaleString()}</td>
-                  <td className="py-2 pr-2">{row.signups.toLocaleString()}</td>
-                  <td className="py-2 pr-2">{row.paid.toLocaleString()}</td>
-                  <td className="py-2 pr-2">
-                    {formatCents(row.revenue_cents)}
-                  </td>
+                  {external ? (
+                    <td className="py-2 pr-2">
+                      {(row.clicks ?? 0).toLocaleString()}
+                    </td>
+                  ) : (
+                    <>
+                      <td className="py-2 pr-2">
+                        {row.signups.toLocaleString()}
+                      </td>
+                      <td className="py-2 pr-2">{row.paid.toLocaleString()}</td>
+                      <td className="py-2 pr-2">
+                        {formatCents(row.revenue_cents)}
+                      </td>
+                    </>
+                  )}
                 </tr>
               ))}
             </tbody>

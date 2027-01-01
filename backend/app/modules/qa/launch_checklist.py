@@ -57,12 +57,14 @@ def emit_launch_checklist(
         )
     )
 
-    funnel_ready = all(stage_ok.get(s, False) for s in _FUNNEL_STAGES)
-    missing = [s for s in _FUNNEL_STAGES if not stage_ok.get(s, False)]
+    external = product.external_signup_url
+    stages = ("impression", "visit", "click") if external else _FUNNEL_STAGES
+    funnel_ready = all(stage_ok.get(s, False) for s in stages)
+    missing = [s for s in stages if not stage_ok.get(s, False)]
     items.append(
         LaunchChecklistItem(
             ord=2,
-            label="Funnel contract wired (impression→visit→signup→checkout→paid)",
+            label=f"Funnel contract wired ({'→'.join(stages)})",
             ready=funnel_ready,
             detail="" if funnel_ready else f"stages not passing: {', '.join(missing)}",
         )
@@ -72,9 +74,10 @@ def emit_launch_checklist(
     items.append(
         LaunchChecklistItem(
             ord=3,
-            label="Stripe test-mode checkout configured",
-            ready=stripe_ready,
-            detail="" if stripe_ready else "missing stripe_price_id or price_amount_cents",
+            label="External signup link" if external else "Stripe test-mode checkout configured",
+            ready=stage_ok.get("impression", False) if external else stripe_ready,
+            detail=external
+            or ("" if stripe_ready else "missing stripe_price_id or price_amount_cents"),
         )
     )
 
@@ -109,6 +112,8 @@ def emit_launch_checklist(
         .where(SetupChecklistItem.product_id == product.id)
         .order_by(SetupChecklistItem.ord)
     ).all()
+    if external:
+        setup_items = [i for i in setup_items if i.category not in {"payments", "email_auth"}]
     pending = [i for i in setup_items if i.status != SetupItemStatus.DONE]
     done = len(setup_items) - len(pending)
     items.append(

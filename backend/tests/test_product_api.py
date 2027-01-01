@@ -56,6 +56,29 @@ def test_create_product_persists_and_scaffolds(client):
     assert (ws_root / "auto-author" / "vault").is_dir()
 
 
+def test_external_signup(client):
+    c, _ = client
+    products = "/api/private/products"
+    url = "https://example.com/trial"
+    data = {"name": "Widget", "external_signup_url": url}
+    product = c.post(products, json=data).json()
+    assert product["external_signup_url"] == url
+    path = f"{products}/{product['id']}"
+    for bad in ["http://example.com", "javascript:alert(1)", "https://", "https://bad host"]:
+        assert c.patch(path, json={"external_signup_url": bad}).status_code == 422
+        assert c.post(products, json={**data, "external_signup_url": bad}).status_code == 422
+    base = "/api/funnel/widget"
+    assert c.post(f"{base}/lead", json={"email": "test@example.com"}).status_code == 409
+    assert c.post(f"{base}/checkout", json={"client_reference_id": "x"}).status_code == 409
+    for action in ("visit", "click"):
+        assert c.post(f"{base}/{action}", json={}).status_code == 201
+    counts = c.get(f"/api/private/metrics/{product['id']}/funnel").json()["stages"]
+    assert counts["visits"] == counts["clicks"] == 1
+    assert counts["signups"] == 0
+    assert c.patch(path, json={"external_signup_url": ""}).json()["external_signup_url"] is None
+    assert c.post(f"{base}/click", json={}).status_code == 409
+
+
 def test_list_and_get(client):
     c, _ = client
     pid = c.post("/api/private/products", json={"name": "Widget"}).json()["id"]

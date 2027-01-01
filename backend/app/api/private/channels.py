@@ -193,12 +193,15 @@ def list_channels(product_id: int, session: SessionDep) -> list[Channel]:
 
 @router.get("/{product_id}/checklist")
 def list_checklist(product_id: int, session: SessionDep) -> list[SetupChecklistItem]:
-    _require_product(session, product_id)
-    return session.exec(
+    product = _require_product(session, product_id)
+    items = session.exec(
         select(SetupChecklistItem)
         .where(SetupChecklistItem.product_id == product_id)
         .order_by(SetupChecklistItem.ord)
     ).all()
+    if product.external_signup_url:
+        return [i for i in items if i.category not in {"payments", "email_auth"}]
+    return items
 
 
 @router.post("/{product_id}/{channel_id}/connect")

@@ -16,6 +16,7 @@ export interface Product {
   description: string | null
   monetization_model: MonetizationModel
   marketing_domain: string | null
+  external_signup_url: string | null
   token_budget_cents_month: number
   brand_json: string | null
   price_amount_cents: number | null
@@ -188,6 +189,7 @@ export interface CalendarItem {
 // are product-wide; rows attribute each stage to the channel/content item that drove it (a null
 // channel_id/content_item_id row holds the unattributed remainder).
 export interface FunnelStages {
+  clicks?: number
   published: number
   reach: number
   visits: number
@@ -196,6 +198,7 @@ export interface FunnelStages {
 }
 
 export interface FunnelRow {
+  clicks?: number
   channel_id: number | null
   channel_type: string | null
   content_item_id: number | null
@@ -235,6 +238,7 @@ export interface ConnectRequest {
 }
 
 export interface ProductUpdate {
+  external_signup_url?: string | null
   brand_json?: string
   price_amount_cents?: number
   price_interval?: string
@@ -256,6 +260,7 @@ export interface ProductCreate {
   description?: string
   monetization_model?: MonetizationModel
   marketing_domain?: string
+  external_signup_url?: string
   token_budget_cents_month?: number
 }
 

@@ -1,6 +1,7 @@
 """Pre-QA funnel smoke test (S2.7 / TECH_SPEC §6.7).
 
-Before a product can reach the human QA gate it must pass an automated smoke test that asserts the
+For external signup, check the built trial link and exercise visit and click recording only.
+For local checkout, the automated smoke test asserts the
 generated site **builds**, the four-stage funnel path (`impression/visit/signup/paid`) **fires**,
 and Checkout hits the **correct test price**. A failure keeps the product in `setup_done`. A pass
 records the verdict but does **not** transition on its own: emitting the launch checklist (S2.8) is
@@ -22,6 +23,7 @@ metrics arrive with the channel adapters.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from html.parser import HTMLParser
 
 from fastapi import BackgroundTasks, HTTPException
 from pydantic import BaseModel
@@ -49,7 +51,7 @@ _VISIT_BEACON = 'post("/visit", payload());'
 
 
 class StageResult(BaseModel):
-    stage: str  # build | impression | visit | signup | checkout | paid
+    stage: str  # build | impression | visit | click | signup | checkout | paid
     ok: bool
     detail: str = ""
 
@@ -75,8 +77,36 @@ def _completed_event(token: str, product_id: int, amount_cents: int) -> dict:
     }
 
 
+class _SignupLink(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.targets = []
+        self.has_form = False
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        if tag == "a" and attributes.get("id") == "external-signup":
+            self.targets.append(attributes.get("href"))
+        if tag in {"form", "button"}:
+            self.has_form = True
+
+
+def _external_impression(html: str, url: str) -> str:
+    parser = _SignupLink()
+    parser.feed(html)
+    if parser.targets != [url]:
+        return "missing or incorrect external signup link"
+    if parser.has_form or any(
+        hook in html for hook in ('post("/lead"', 'post("/checkout"', "first_touch_token")
+    ):
+        return "unexpected local funnel on external signup site"
+    if 'count("/visit");' not in html or 'count("/click");' not in html:
+        return "missing visit or click tracking"
+    return ""
+
+
 def run_smoke_test(product: Product) -> SmokeTestResult:
-    """Run all six smoke-test stages for `product`; never raises — every stage reports pass/fail."""
+    """Run the stages for the product's configured signup flow."""
     stages: list[StageResult] = []
 
     # --- build + impression: assert the real built artifact (no rebuild, no token spend) ---
@@ -111,6 +141,8 @@ def run_smoke_test(product: Product) -> SmokeTestResult:
         imp_detail = f"site artifact unreadable: {read_error}"
     elif not html:
         imp_detail = "no site artifact to inspect"
+    elif product.external_signup_url:
+        imp_detail = _external_impression(html, product.external_signup_url)
     elif missing:
         imp_detail = f"missing funnel hooks: {', '.join(missing)}"
     elif _VISIT_BEACON not in html:
@@ -133,6 +165,7 @@ def run_smoke_test(product: Product) -> SmokeTestResult:
                 price_interval=product.price_interval,
                 stripe_price_id=product.stripe_price_id,
                 marketing_domain=product.marketing_domain,
+                external_signup_url=product.external_signup_url,
             )
             s.add(clone)
             s.commit()
@@ -145,7 +178,12 @@ def run_smoke_test(product: Product) -> SmokeTestResult:
             # visit
             try:
                 funnel_api.record_visit(
-                    slug, VisitCreate(first_touch_token=_TOKEN, utm_source="smoke"), s
+                    slug,
+                    VisitCreate(
+                        first_touch_token=None if product.external_signup_url else _TOKEN,
+                        utm_source="smoke",
+                    ),
+                    s,
                 )
                 n = len(
                     s.exec(
@@ -159,6 +197,21 @@ def run_smoke_test(product: Product) -> SmokeTestResult:
                 )
             except Exception as exc:  # noqa: BLE001 — a stage failure is data, not a crash
                 stages.append(StageResult(stage="visit", ok=False, detail=str(exc)))
+
+            if product.external_signup_url:
+                try:
+                    funnel_api.record_click(slug, VisitCreate(utm_source="smoke"), s)
+                    clicks = s.exec(
+                        select(FunnelEvent).where(FunnelEvent.event_type == FunnelEventType.CLICK)
+                    ).all()
+                    stages.append(StageResult(stage="click", ok=len(clicks) == 1))
+                except Exception as exc:
+                    stages.append(StageResult(stage="click", ok=False, detail=str(exc)))
+                return SmokeTestResult(
+                    passed=all(stage.ok for stage in stages),
+                    ran_at=datetime.now(UTC),
+                    stages=stages,
+                )
 
             # signup (lead) — send seam stubbed; the welcome email is S2.4's concern here
             try:

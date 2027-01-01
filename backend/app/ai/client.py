@@ -489,6 +489,7 @@ def generate_qa_checklist(
     positioning: str,
     marketing_domain: str | None,
     price_label: str,
+    external_signup_url: str | None = None,
 ) -> tuple[QaChecklist, int]:
     """Generate a concrete click-through QA checklist (S3.1). Returns (checklist, cost_cents).
 
@@ -497,20 +498,25 @@ def generate_qa_checklist(
     landing → signup/email capture → Stripe (test-mode) checkout at the configured price.
     """
     site = marketing_domain or "the product's landing site"
+    funnel = (
+        f"Verify the free trial link opens {external_signup_url} with JavaScript disabled. "
+        "There must be no email form or payment step on the marketing site. Stop before payment."
+        if external_signup_url
+        else f"Verify lead capture and Stripe test-mode checkout at price {price_label}."
+    )
     user = (
         f"Product: {product_name}\n"
         f"What it does: {description or '(none)'}\n"
         f"Positioning: {positioning or '(none)'}\n"
         f"Marketing site: {site}\n"
-        f"Price: {price_label}\n\n"
+        "\n"
         "Write an ordered click-through QA checklist a non-technical tester can follow without any "
         "engineering knowledge. Each step is one concrete action + the expected outcome, phrased "
         "as 'open X, click Y, verify Z'. Cover BOTH:\n"
         "  - product: signing up / logging in and using the core product flow, and that the design "
         "and content render correctly;\n"
-        "  - funnel: the marketing site's lead capture and the Stripe test-mode checkout reaching "
-        "the correct price.\n"
-        "Mark a step blocking when its failure must stop launch (a broken signup or checkout); "
+        f"  - funnel: {funnel}\n"
+        "Mark a step blocking when its failure must stop launch (such as a broken signup); "
         "non-blocking for cosmetic checks. Tag each step's area as 'product' or 'funnel'. Include "
         "at least one product step and at least one funnel step."
     )

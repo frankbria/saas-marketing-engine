@@ -15,6 +15,7 @@ from sqlmodel import Field, SQLModel
 class FunnelEventType(StrEnum):
     VISIT = "visit"
     LEAD = "lead"
+    CLICK = "click"
 
 
 def _utcnow() -> datetime:

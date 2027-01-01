@@ -3,7 +3,21 @@
 FastAPI backend for the SaaS Marketing Engine. Two API surfaces (TECH_SPEC §1):
 
 - **private** (`/api/private/*`) — dashboard/operator API, firewalled, no auth in v1
-- **public** (`/api/funnel/*`, `/api/stripe/webhook`) — funnel-ingest (visit/lead/checkout) + Stripe webhook, internet-facing
+- **public** (`/api/funnel/*`, `/api/stripe/webhook`) — funnel-ingest (visit/click/lead/checkout) + Stripe webhook, internet-facing
+
+## External free trial
+
+Before site setup, enter the product's HTTPS trial URL in the dashboard or set
+`external_signup_url` on product creation or via `PATCH /api/private/products/{id}`.
+For example, use `https://example.com/trial`. The API immediately refuses lead capture
+and checkout for this product. Rebuild the static page after changing the address.
+An empty string or null restores the local flow, including its Stripe requirements.
+
+For external signup, a successful site deployment from `setup_ready` advances to
+`setup_done`. Run the smoke test and emit the launch checklist as usual. Test the
+link in a browser as well. Smoke verifies the configured destination in the artifact
+without opening the external site. Visits and outbound clicks are best-effort counts.
+The product owns signup and payment records.
 
 ## Develop
 
