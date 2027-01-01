@@ -28,6 +28,46 @@ blog channel without an item ID. Neither reads the visitor's query string.
 Republish older articles to add tracking. Publishing or retracting an
 article also refreshes the list.
 
+## Save or edit landing copy
+
+During setup, read `GET /api/private/products/{id}` and send the fields you want
+to change with `PATCH /api/private/products/{id}`. Replace the whole
+`landing_copy` object when editing it. Include `cta_label` to customize
+the email form button (default "Sign up"). External trials keep their fixed label.
+
+```json
+{
+  "landing_copy": {
+    "headline": "Write your first chapter",
+    "subhead": "Give your ideas a home.",
+    "value_props": [
+      "Organize notes",
+      "Outline a draft"
+    ],
+    "meta_description": "Turn notes into chapters."
+  },
+  "pricing_url": "https://example.com/pricing",
+  "terms_url": "https://example.com/terms",
+  "privacy_url": "https://example.com/privacy",
+  "button_color": "#C2410C",
+  "cta_note": "No card needed"
+}
+```
+
+Use absolute HTTPS links without credentials. Clear optional settings with null.
+The note is limited to 160 characters. To preserve an older site's approved
+text, seed it before the first rebuild. Existing HTML is not imported.
+
+`POST /api/private/setup/{id}/site` queues a rebuild using stored copy and
+design tokens without a model call. Missing or cleared copy triggers generation.
+`POST /api/private/setup/{id}/site?regenerate=true` requests fresh copy and
+generated colors even if saved. Both generation paths require a brand kit
+and use the token budget. An explicit site theme still takes precedence.
+
+An operator may place trusted PNGs (up to 1 MiB each) in the product workspace
+at `brand/logo.png` and `brand/favicon.png`. Rebuild to install or remove them.
+Republish existing static articles to refresh their footer and branding.
+
 ## Site theme and articles
 
 Set `site_theme` on the private product POST or PATCH before the site build.
@@ -184,7 +224,7 @@ Module skeleton under `app/` (`modules/{strategy,setup,qa,crank,metrics}`, `chan
 - `api/private/strategy.py` — `POST /api/private/strategy/{product_id}/brief`, `.../brand`, and
   `.../pricing` enqueue their jobs (202; `brand`/`pricing` 400 until a brief exists, `pricing` also
   400s for non-`cc_sub`). The real-API integration tests are gated on `SME_ANTHROPIC_API_KEY`.
-- `modules/setup/site.py` — `@handler("setup_site")` (S2.1): budget-gated Opus call writes on-brand
+- `modules/setup/site.py` — `@handler("setup_site")` (S2.1): reuses saved content or generates
   landing copy + design tokens from `product.brand_json`, renders the one maintained
   `site-template/index.html.j2` (Jinja2, autoescaped), statically exports it to
   `{workspace}/{slug}/site/`, and deploys it under `marketing_domain` (`SME_NGINX_SITES_ROOT/{domain}/`
@@ -192,7 +232,7 @@ Module skeleton under `app/` (`modules/{strategy,setup,qa,crank,metrics}`, `chan
   `SME_PUBLIC_API_BASE_URL` — UTM→first-touch cookie, `visit` on load, `lead` on submit, checkout
   carrying `client_reference_id`. `marketing_domain` is hostname-validated before any filesystem use.
 - `api/private/setup.py` — `POST /api/private/setup/{product_id}/site` enqueues the site build (202;
-  404 missing, 409 unless `setup_ready`, 400 until a brand kit exists).
+  404 missing, 409 outside setup, 400 if generation needs a missing brand kit).
 - `integrations/stripe_api.py` (S2.3) — stdlib-only Stripe REST calls (Product, recurring Price,
   Checkout Session); no `stripe` SDK, no new runtime dep. Needs env **`SME_STRIPE_API_KEY`**
   (`sk_test_…` in dev); non-2xx raises loudly. ponytail: no Idempotency-Key/retry until live mode.

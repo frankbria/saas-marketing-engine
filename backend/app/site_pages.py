@@ -9,10 +9,11 @@ from html import unescape
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
+from pydantic import TypeAdapter
 
 from app.config import settings
 from app.models import Product
-from app.site_theme import SiteTheme, readable
+from app.site_theme import Color, SiteTheme, readable
 from app.workspace import workspace_path
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "site-template"
@@ -38,15 +39,48 @@ def write_file(path: Path, data: str | bytes) -> None:
     os.replace(tmp, path)
 
 
-def stylesheet(theme: SiteTheme) -> str:
-    return templates.get_template("site.css.j2").render(theme=theme, readable=readable)
+ASSETS = ("logo.png", "favicon.png")
 
 
-def install_theme(root: Path, theme: SiteTheme) -> None:
+def installed_assets(root: Path) -> tuple[str, ...]:
+    return tuple(name for name in ASSETS if (root / name).is_file())
+
+
+def install_assets(root: Path) -> tuple[str, ...]:
+    """Copy only operator-staged local PNGs. There is no public upload surface."""
+    brand = root.parent / "brand"
+    images = {}
+    for name in ASSETS:
+        path = brand / name
+        if brand.is_symlink() or path.is_symlink():
+            raise ValueError("Brand files must be local")
+        if path.is_file():
+            with path.open("rb") as image:
+                data = image.read(1048577)
+            if len(data) > 1048576 or not data.startswith(b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"):
+                raise ValueError(f"Expected a PNG up to 1 MiB for {name}")
+            images[name] = data
+    for name in ASSETS:
+        if name in images:
+            write_file(root / name, images[name])
+        else:
+            (root / name).unlink(missing_ok=True)
+    return tuple(images)
+
+
+def stylesheet(theme: SiteTheme, button_color: str | None = None) -> str:
+    return templates.get_template("site.css.j2").render(
+        theme=theme,
+        readable=readable,
+        button_color=TypeAdapter(Color | None).validate_python(button_color),
+    )
+
+
+def install_theme(root: Path, theme: SiteTheme, button_color: str | None = None) -> None:
     if "nunito sans" in theme.font_family.lower():
         for name in ("nunito-sans.woff2", "OFL.txt"):
             write_file(root / name, (TEMPLATES / name).read_bytes())
-    write_file(root / "site.css", stylesheet(theme))
+    write_file(root / "site.css", stylesheet(theme, button_color))
 
 
 def refresh_index(root: Path, product: Product, landing_html: str | None = None) -> None:
@@ -63,6 +97,7 @@ def refresh_index(root: Path, product: Product, landing_html: str | None = None)
     page = templates.get_template("articles.html.j2").render(
         product=product,
         posts=posts,
+        assets=installed_assets(root),
         api_base_url=settings.public_api_base_url.rstrip("/"),
         attribution={"utm_source": "blog", "utm_medium": "blog_index"},
     )

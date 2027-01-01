@@ -4,12 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{{ content.headline }}</title>
+  {% if "favicon.png" in assets %}<link rel="icon" href="/favicon.png" type="image/png">{% endif %}
+  <meta name="description" content="{{ content.meta_description }}">
   {% if css %}<style>{{ css | safe }}</style>{% else %}
   <link rel="stylesheet" href="/site.css">
   {% endif %}
 </head>
 <body>
-  <header><span class="brand">{{ product_name }}</span><!-- published-articles --></header>
+  <header><span class="brand">{% if "logo.png" in assets %}<img src="/logo.png" alt="">{% endif %}{{ product_name }}</span><!-- published-articles --></header>
   <main class="hero">
     <h1>{{ content.headline }}</h1>
     <p class="subhead">{{ content.subhead }}</p>
@@ -30,7 +32,10 @@
       <button id="checkout" type="button">Subscribe</button>
       <p id="email-error" role="alert" hidden></p>
       {% endif %}
+      {% if product and product.pricing_url %}<a href="{{ product.pricing_url }}">See pricing</a>{% endif %}
     </div>
+    {% if product and product.cta_note %}<p>{{ product.cta_note }}</p>{% endif %}
+    {% include "legal.html.j2" %}
   </main>
 
   <!-- Funnel contract plumbing (constant across every generated site). -->

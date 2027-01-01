@@ -404,6 +404,50 @@ def test_blog_trial_counts_reach_the_correct_funnel_rows(session, workspace):
             assert row["visits"] == row["clicks"] == 1
 
 
+def test_public_page_details(session, workspace):
+    import base64
+
+    product = _product(session, domain="example.com")
+    channel = _channel(session, product.id, ChannelType.BLOG)
+    root = _deploy(product)
+    plain = (root / "index.html").read_text()
+    assert "logo.png" not in plain and "favicon.png" not in plain
+    assert "Terms" not in plain and "Privacy" not in plain and "See pricing" not in plain
+    assert ".brand::before" not in (root / "site.css").read_text()
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    )
+    assets = root.parent / "brand"
+    assets.mkdir()
+    for name in ("logo.png", "favicon.png"):
+        (assets / name).write_bytes(png)
+    product.privacy_url = "https://example.com/privacy"
+    product.terms_url = "https://example.com/terms"
+    product.external_signup_url = "https://example.com/trial"
+    product.button_color = "#C2410C"
+    session.commit()
+    _deploy(product)
+    item = _blog_item(session, product, channel)
+    result = BlogAdapter().publish(item, product, channel, None)
+    article = _served_path(root, result.external_url, suffix=".html")
+    for path in (root / "index.html", root / "blog/index.html", article):
+        html = path.read_text()
+        assert 'href="https://example.com/privacy"' in html
+        assert 'href="https://example.com/terms"' in html
+        assert 'src="/logo.png"' in html and 'href="/favicon.png"' in html
+    assert (root / "logo.png").read_bytes() == (root / "favicon.png").read_bytes() == png
+    (assets / "logo.png").write_bytes(b"not an image")
+    with pytest.raises(ValueError, match="PNG"):
+        _deploy(product)
+    (assets / "logo.png").unlink()
+    (assets / "logo.png").symlink_to(assets / "favicon.png")
+    with pytest.raises(ValueError, match="local"):
+        _deploy(product)
+    (assets / "logo.png").unlink()
+    _deploy(product)
+    assert not (root / "logo.png").exists()
+
+
 def test_branded_blog_markdown(session, workspace):
     product = _product(session, domain="example.com")
     product.external_signup_url = "https://example.com/trial"

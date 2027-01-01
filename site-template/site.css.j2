@@ -7,7 +7,7 @@
 }
 {% endif %}
 :root {
-  --primary: {{ theme.primary_color }};
+  --primary: {{ button_color or theme.primary_color }};
   --accent: {{ theme.accent_color }};
   --paper: {{ theme.background_color }};
   --ink: {{ theme.text_color }};
@@ -39,11 +39,9 @@ header {
   border-bottom: 1px solid var(--rule);
 }
 .brand { color: var(--heading); font-size: 1.32rem; font-weight: 900; letter-spacing: -.035em; text-decoration: none; }
-.brand::before {
-  content: ""; display: inline-block; width: .7em; height: .77em;
-  border-inline: .3em solid var(--accent); transform: skew(-16deg); margin-right: .5em;
-  box-sizing: border-box;
-}
+.brand img { max-width: 3em; height: 1.5em; vertical-align: middle; margin-right: .5em; }
+.legal { display: flex; gap: 1.5rem; justify-content: center; flex-wrap: wrap; }
+.cta { align-items: center; }
 h1, h2, h3, h4 { line-height: 1.18; letter-spacing: -.035em; color: var(--heading); text-wrap: balance; }
 h1 { font-size: clamp(2.25rem, 5.6vw, 3.7rem); font-weight: 850; margin: 0 0 1.4rem; }
 .hero { max-width: 48rem; margin: auto; padding: clamp(3rem, 9vh, 7rem) 0; text-align: center; }
@@ -61,11 +59,11 @@ input { color: var(--ink); background: var(--paper); }
 input::placeholder { color: var(--ink); opacity: 1; }
 button, .trial, #external-signup {
   display: inline-block; text-decoration: none; cursor: pointer;
-  background: var(--primary); color: {{ readable(theme.primary_color, "#FFFFFF") }};
+  background: var(--primary); color: {{ readable(button_color or theme.primary_color, "#FFFFFF") }};
   border: none; font-weight: 800; font-size: 1.12rem;
 }
 .trial::after, #external-signup::after { content: " →"; margin-left: .5em; }
-#email-capture button { background: var(--accent); color: {{ readable(theme.accent_color, "#FFFFFF") }}; }
+#email-capture button { background: var({{ "--primary" if button_color else "--accent" }}); color: {{ readable(button_color or theme.accent_color, "#FFFFFF") }}; }
 #email-error { flex-basis: 100%; margin: 0; color: var(--link); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .reading { max-width: 42rem; margin: auto; padding: clamp(2.5rem, 7vw, 5rem) 0; }

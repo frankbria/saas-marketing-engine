@@ -21,7 +21,7 @@ SessionDep = Annotated[Session, Depends(get_session)]
 
 
 @router.post("/{product_id}/site", status_code=202)
-def trigger_site_build(product_id: int, session: SessionDep) -> dict:
+def trigger_site_build(product_id: int, session: SessionDep, regenerate: bool = False) -> dict:
     product = session.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="product not found")
@@ -30,9 +30,10 @@ def trigger_site_build(product_id: int, session: SessionDep) -> dict:
             status_code=409,
             detail=f"product is {product.lifecycle_state}, not setup_ready; approve strategy first",
         )
-    if not product.brand_json:
+    if (regenerate or product.landing_copy is None) and not product.brand_json:
         raise HTTPException(status_code=400, detail="brand kit not generated yet")
-    job = enqueue(session, "setup_site", product_id=product_id)
+    kind = "regenerate_site" if regenerate else "setup_site"
+    job = enqueue(session, kind, product_id=product_id)
     return {"job_id": job.id, "status": job.status}
 
 

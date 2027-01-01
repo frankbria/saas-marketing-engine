@@ -30,6 +30,7 @@ from app.ai.client import (
     SITE_MAX_TOKENS,
     SITE_MODEL,
     BrandKit,
+    LandingCopy,
     SiteContent,
     build_client,
     generate_site_content,
@@ -38,8 +39,15 @@ from app.ai.pricing import cost_cents
 from app.config import settings
 from app.models import LifecycleState, Product, StrategyBrief
 from app.modules.strategy.brief import month_to_date_cost_cents
-from app.site_pages import edit_site, install_theme, refresh_index, stylesheet, templates
-from app.site_theme import SiteTheme, readable
+from app.site_pages import (
+    edit_site,
+    install_assets,
+    install_theme,
+    refresh_index,
+    stylesheet,
+    templates,
+)
+from app.site_theme import DEFAULT_THEME, SiteTheme, readable
 from app.worker import handler
 
 # marketing_domain becomes a filesystem path component AND an nginx `server_name` — both dangerous
@@ -79,11 +87,15 @@ def render_site(
     external_signup_url: str | None = None,
     product_name: str = "",
     inline_css: bool = True,
+    product: Product | None = None,
+    assets: tuple[str, ...] = (),
 ) -> str:
     """Render the landing page HTML for one product. Pure: template + injected content only."""
     return templates.get_template("index.html.j2").render(
         css=stylesheet(_generated_theme(content)) if inline_css else None,
         product_name=product_name,
+        product=product,
+        assets=assets,
         slug=slug,
         content=content,
         api_base_url=api_base_url,
@@ -98,21 +110,24 @@ def build_site(product: Product, content: SiteContent) -> Path:
     tree is nginx's document root, so a rebuild of a live site must never expose a half-written
     page. Same reason those adapters have always done it.
     """
-    html = render_site(
-        product.slug,
-        content,
-        api_base_url=settings.public_api_base_url,
-        external_signup_url=product.external_signup_url,
-        product_name=product.name,
-        inline_css=False,
-    )
     theme = (
         SiteTheme.model_validate(product.site_theme)
         if product.site_theme
         else _generated_theme(content)
     )
     with edit_site(product) as site_dir:
-        install_theme(site_dir, theme)
+        assets = install_assets(site_dir)
+        html = render_site(
+            product.slug,
+            content,
+            api_base_url=settings.public_api_base_url,
+            external_signup_url=product.external_signup_url,
+            product_name=product.name,
+            inline_css=False,
+            product=product,
+            assets=assets,
+        )
+        install_theme(site_dir, theme, product.button_color)
         refresh_index(site_dir, product, html)
     return site_dir
 
@@ -266,6 +281,34 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
     if product.lifecycle_state not in setup_states:
         raise RuntimeError("site build requires an approved product still in setup")
 
+    previous = product.landing_copy
+    if previous is None or job.kind == "regenerate_site":
+        content, cost = _generate_content(product, session, generate)
+        session.refresh(product)
+        if product.lifecycle_state not in setup_states:
+            return cost
+        # An operator edit made during generation wins over the model response.
+        if product.landing_copy != previous:
+            return cost
+        product.landing_copy = content.model_dump(include=set(LandingCopy.model_fields))
+        product.generated_site_theme = _generated_theme(content).model_dump()
+    else:
+        theme = product.generated_site_theme or DEFAULT_THEME
+        content = SiteContent.model_validate({**theme, **previous})
+        cost = 0
+    product.updated_at = _utcnow()
+    site_dir = build_site(product, content)
+    product.smoke_test_json = None
+    if product.marketing_domain:
+        deploy_site(product, site_dir)
+        if product.external_signup_url and product.lifecycle_state == LifecycleState.SETUP_READY:
+            product.lifecycle_state = LifecycleState.SETUP_DONE
+    return cost
+
+
+def _generate_content(
+    product: Product, session: Session, generate: GenerateFn
+) -> tuple[SiteContent, int]:
     # The brand kit is the site's grounding (S2.1 depends on S1.2). Without it there's nothing to be
     # on-brand for — surface rather than rendering a blank site.
     if not product.brand_json:
@@ -291,20 +334,7 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
             )
         remaining = budget - spent
 
-    content, cost = generate(product, brand_kit, positioning, remaining)
-    # Setup can finish while the model is generating copy. Never replace a reviewed site.
-    session.refresh(product)
-    if product.lifecycle_state not in setup_states:
-        return cost
-    site_dir = build_site(product, content)
-    product.smoke_test_json = None
-    if product.marketing_domain:
-        deploy_site(product, site_dir)
-        # External signup has no payment setup job. Channel prep can still run in setup_done.
-        if product.external_signup_url and product.lifecycle_state == LifecycleState.SETUP_READY:
-            product.lifecycle_state = LifecycleState.SETUP_DONE
-            product.updated_at = _utcnow()
-    return cost
+    return generate(product, brand_kit, positioning, remaining)
 
 
 # Indirection so tests can drive the full enqueue → run_due_jobs path with a stub generator
@@ -312,6 +342,7 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
 _GENERATE: GenerateFn = _real_generate
 
 
+@handler("regenerate_site")
 @handler("setup_site")
 def _setup_site_handler(job, session: Session) -> int:
     return build_product_site(job, session, generate=_GENERATE)

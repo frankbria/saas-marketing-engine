@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ title | default("Articles") }}</title>
+  {% if "favicon.png" in assets %}<link rel="icon" href="/favicon.png" type="image/png">{% endif %}
   <meta name="description" content="{{ description | default('Articles from ' ~ product.name) }}">
   <link rel="stylesheet" href="/site.css">
 </head>
 <body>
   <header>
-    <a class="brand" href="/">{{ product.name }}</a>
+    <a class="brand" href="/">{% if "logo.png" in assets %}<img src="/logo.png" alt="">{% endif %}{{ product.name }}</a>
     {% if posts is defined %}<a href="/">Home</a>{% else %}<a href="/blog/">All articles</a>{% endif %}
   </header>
   <main class="reading">
@@ -32,6 +33,7 @@
     {% if product.external_signup_url %}
     <footer><a class="trial" id="external-signup" href="{{ product.external_signup_url }}">Start free trial</a></footer>
     {% endif %}
+    {% include "legal.html.j2" %}
   </main>
   {% if product.external_signup_url %}
   <script>
