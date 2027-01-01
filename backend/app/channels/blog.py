@@ -101,9 +101,9 @@ class BlogAdapter:
                 product=product,
                 assets=installed_assets(root),
                 api_base_url=settings.public_api_base_url.rstrip("/"),
-                attribution=utm_params(product, channel, item)
-                if product.external_signup_url
-                else {},
+                attribution=(
+                    utm_params(product, channel, item) if product.external_signup_url else {}
+                ),
                 title=title,
                 description=meta.get("meta_description") or title,
                 body=Markup(_markdown.renderer.render(tokens, _markdown.options, {})),
