@@ -25,6 +25,7 @@ KEEP_RELEASES=5
 [ -f "$ENV_FILE" ] || { echo "deploy: $ENV_FILE missing — run provision.sh first" >&2; exit 1; }
 # shellcheck disable=SC1090
 set -a; . "$ENV_FILE"; set +a
+: "${NEXT_PUBLIC_API_BASE_URL:?Set the browser API origin in /etc/sme/sme.env (see RUNBOOK.md)}"
 
 say() { printf '\n== %s\n' "$1"; }
 # Build steps run as the service user, never as root — see "ownership" below.
@@ -66,6 +67,13 @@ say "dashboard build"
 ( cd "$RELEASE/dashboard" \
   && run_as_sme env PATH="$SME_NODE_BIN:/usr/bin:/bin" npm ci --no-audit --no-fund 2>&1 | tail -3 \
   && run_as_sme env PATH="$SME_NODE_BIN:/usr/bin:/bin" npm run build 2>&1 | tail -5 )
+
+# Check the browser output before activating the release. The server environment alone
+# cannot tell us which API origin Next.js embedded.
+if ! grep -rFq --include='*.js' -- "\"${NEXT_PUBLIC_API_BASE_URL}\"" "$RELEASE/dashboard/.next/static"; then
+    echo "deploy: configured NEXT_PUBLIC_API_BASE_URL missing from dashboard JS" >&2
+    exit 1
+fi
 
 say "symlink flip"
 # Atomic swap: `ln -sfn` to a temp name then `mv -T` replaces the symlink in one rename, so the

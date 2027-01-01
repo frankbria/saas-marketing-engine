@@ -44,12 +44,33 @@ bash /tmp/sme-bootstrap/infra/deploy/provision.sh
 #    Reddit connect flow (which is NOT the dashboard's OAuth buttons).
 $EDITOR /etc/sme/sme.env
 
-# 4. Deploy.
+# 4. Check the private dashboard origins below, then deploy.
 /tmp/sme-bootstrap/infra/deploy/deploy.sh main
 
 # 5. Verify. Non-zero exit means something in the deploy is not what it claims to be.
 /opt/sme/current/infra/deploy/verify-deploy.sh
 ```
+
+## Private dashboard access
+
+For SSH, keep the example origins and run this on your workstation:
+
+```bash
+ssh -N -L 3020:localhost:3020 -L 8020:localhost:8020 staging
+```
+
+Open `http://localhost:3020`. The browser calls `http://localhost:8020` through the second forward.
+
+For Tailscale, use one tailnet-only HTTPS origin. Route `/` to the dashboard on loopback port
+3020 and `/api/private` and its subpaths to the API on loopback port 8020. Preserve the full
+request path upstream. Keep both routes off the public internet. Set `SME_CORS_ORIGINS`,
+`SME_DASHBOARD_BASE_URL` and `NEXT_PUBLIC_API_BASE_URL` to the same origin, such as
+`https://dashboard.example.invalid`, without a trailing slash. The client adds `/api/private`.
+
+On existing installs, add `NEXT_PUBLIC_API_BASE_URL` to `/etc/sme/sme.env` before deploying
+or rerun the updated provision script and check the value. Provisioning adds the SSH default
+only if the key is missing. Next.js embeds it at build time, so redeploy after changing it.
+A service restart alone leaves the old URL in the browser bundle.
 
 ## Redeploy
 
