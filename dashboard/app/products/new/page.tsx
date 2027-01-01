@@ -5,6 +5,7 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { createProduct, type MonetizationModel } from "@/lib/api"
+import { readTokenBudget } from "@/lib/token-budget"
 
 // ponytail: native styled inputs over five new shadcn primitives — internal firewalled tool.
 const field =
@@ -13,6 +14,7 @@ const field =
 export default function NewProductPage() {
   const router = useRouter()
   const [submitting, setSubmitting] = useState(false)
+  const [unlimited, setUnlimited] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -26,15 +28,15 @@ export default function NewProductPage() {
       setSubmitting(false)
       return
     }
-    const budget = data.get("token_budget_cents_month")
     try {
+      const budget = readTokenBudget(data)
       await createProduct({
         name,
         repo_url: String(data.get("repo_url") ?? "").trim() || undefined,
         description: String(data.get("description") ?? "").trim() || undefined,
         monetization_model: data.get("monetization_model") as MonetizationModel,
         marketing_domain: String(data.get("marketing_domain") ?? "").trim() || undefined,
-        token_budget_cents_month: budget ? Number(budget) : 0,
+        token_budget_cents_month: budget,
       })
       router.push("/products")
       router.refresh()
@@ -87,11 +89,21 @@ export default function NewProductPage() {
           <input
             name="token_budget_cents_month"
             type="number"
-            min={0}
+            min={1}
             step={1}
-            defaultValue={0}
+            required
+            disabled={unlimited}
             className={field}
           />
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="unlimited_budget"
+            checked={unlimited}
+            onChange={(event) => setUnlimited(event.target.checked)}
+          />
+          Allow unlimited token spending (0 means no monthly cap)
         </label>
 
         {error && <p className="text-sm text-destructive">{error}</p>}
