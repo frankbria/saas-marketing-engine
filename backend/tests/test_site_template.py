@@ -130,6 +130,24 @@ def test_render_wires_all_four_contract_components():
     assert "client_reference_id" in html
 
 
+def test_quoted_family_is_raw_css():
+    family = "'Nunito Sans', system-ui, sans-serif"
+    page = site_mod.render_site("sample", _stub_content(font_family=family), api_base_url="")
+    assert f"font-family: {family};" in page
+    with pytest.raises(ValueError):
+        _stub_content(font_family="'unterminated")
+    with pytest.raises(ValueError):
+        _stub_content(font_family="123, sans-serif")
+
+
+def test_low_contrast_generated_text_and_button_labels():
+    from app.site_theme import readable
+
+    assert readable("#FFFFFF", "#EEEEEE") == "#000000"
+    assert readable("#111111", "#222222") == "#FFFFFF"
+    assert readable("#FFF7EA", "#C2410C") == "#C2410C"
+
+
 def test_render_injects_brand_tokens_and_copy():
     html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")
     assert "--primary: #1d4ed8" in html

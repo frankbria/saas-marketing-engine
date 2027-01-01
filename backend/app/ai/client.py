@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from app.ai.pricing import cost_cents
 from app.config import settings
+from app.site_theme import Color, FontStack
 
 SUMMARY_MODEL = "claude-haiku-4-5"  # bulk per-file summaries
 SYNTHESIS_MODEL = "claude-opus-4-8"  # strategy synthesis (§9)
@@ -108,12 +109,14 @@ class SiteContent(BaseModel):
     subhead: str
     value_props: list[str] = Field(min_length=1)  # benefit bullets
     cta_label: str  # primary call-to-action button label, e.g. "Start free"
-    primary_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # brand primary, hex
-    accent_color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")  # brand accent, hex
+    primary_color: Color
+    accent_color: Color
+    background_color: Color = "#FFFFFF"
+    text_color: Color = "#111111"
     # CSS font stack rendered verbatim into a <style> block — HTML autoescaping does NOT make a
     # value safe in CSS context, so constrain it to font-name tokens (no ;{}()<> delimiters) to
     # block CSS injection from a malformed or prompt-injected model response.
-    font_family: str = Field(pattern=r"^[\w ,.'\"-]+$", max_length=200)  # e.g. 'Georgia, serif'
+    font_family: FontStack
 
 
 class ChannelProfile(BaseModel):
@@ -364,7 +367,7 @@ def generate_site_content(
         f"Brand voice: {voice}\n"
         f"Visual seeds (palette/imagery cues): {seeds}\n\n"
         "Write the landing-page copy (headline, subhead, a few value-prop bullets, a CTA label) "
-        "on-brand for this voice, and pick concrete design tokens — a primary and accent color as "
+        "on-brand for this voice, and pick background, contrasting text, primary and accent as "
         "#RRGGBB hex grounded in the visual seeds, and a CSS font stack that fits the brand."
     )
     response = client.messages.parse(

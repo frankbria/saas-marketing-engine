@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ title | default("Articles") }}</title>
+  <meta name="description" content="{{ description | default('Articles from ' ~ product.name) }}">
+  <link rel="stylesheet" href="/site.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/">{{ product.name }}</a>
+    {% if posts is defined %}<a href="/">Home</a>{% else %}<a href="/blog/">All articles</a>{% endif %}
+  </header>
+  <main class="reading">
+    {% if posts is defined %}
+    <h1>Articles</h1>
+    <ul class="archive">
+      {% for slug, label in posts %}
+      <li><a href="/blog/{{ slug }}">{{ label }}</a></li>
+      {% else %}
+      <li>No articles yet.</li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <article>
+      <p class="eyebrow">Article</p>
+      <h1>{{ title }}</h1>
+      {{ body }}
+    </article>
+    {% endif %}
+    {% if product.external_signup_url %}
+    <footer><a class="trial" href="{{ product.external_signup_url }}">Start free trial</a></footer>
+    {% endif %}
+  </main>
+</body>
+</html>

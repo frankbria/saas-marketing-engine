@@ -16,6 +16,7 @@ from sqlmodel import Session, select
 
 from app.db import get_session
 from app.models.product import LifecycleState, MonetizationModel, Product
+from app.site_theme import SiteTheme
 from app.workspace import create_workspace, remove_workspace
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -28,7 +29,8 @@ def slugify(name: str) -> str:
     return slug or "product"
 
 
-class SignupConfig(BaseModel):
+class SiteConfig(BaseModel):
+    site_theme: SiteTheme | None = None
     external_signup_url: str | None = None
 
     @field_validator("external_signup_url")
@@ -44,7 +46,7 @@ class SignupConfig(BaseModel):
         return value
 
 
-class ProductCreate(SignupConfig):
+class ProductCreate(SiteConfig):
     name: str = Field(min_length=1)
     repo_url: str | None = None
     repo_local_path: str | None = None
@@ -64,7 +66,7 @@ class ProductCreate(SignupConfig):
 # lifecycle_state is intentionally NOT editable here — transitions go through the
 # state machine via dedicated actions in later phases (S1.4 approve, S3.2 go-live),
 # not a raw field set. This PATCH edits product *config* only.
-class ProductUpdate(SignupConfig):
+class ProductUpdate(SiteConfig):
     name: str | None = None
     repo_url: str | None = None
     repo_local_path: str | None = None

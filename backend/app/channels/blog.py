@@ -9,16 +9,29 @@ so the file's existence *is* the remote check.
 
 from __future__ import annotations
 
-import html
 import json
-import os
 import re
+
+from markdown_it import MarkdownIt
+from markupsafe import Markup
 
 from app.channels.base import PublishResult
 from app.config import settings
 from app.models import Channel, ContentItem, Product
 from app.models.channel import ChannelType
-from app.workspace import workspace_path
+from app.site_pages import POST_SLUG, edit_site, install_theme, refresh_index, templates, write_file
+from app.site_theme import SiteTheme
+
+
+class _ArticleMarkdown(MarkdownIt):
+    def validateLink(self, url: str) -> bool:
+        # Only web links, site paths and same-page anchors. No data URLs or custom schemes.
+        return url.lower().startswith(("https://", "http://", "#")) or (
+            url.startswith("/") and not url.startswith("//")
+        )
+
+
+_markdown = _ArticleMarkdown("commonmark", {"html": False}).disable("image")
 
 # The post slug becomes a filename — sanitize hard. It can originate from LLM `meta_json.slug`, so
 # strip it to a safe slug (lowercase alnum + dashes) to close path traversal; empty ⇒ item-id.
@@ -62,21 +75,34 @@ class BlogAdapter:
         self, item: ContentItem, product: Product, channel: Channel, creds: str | None
     ) -> PublishResult:
         post_slug = _post_slug(item)
-        blog_dir = workspace_path(product.slug) / "site" / "blog"
-        blog_dir.mkdir(parents=True, exist_ok=True)
-        title = item.title or ""
-        page = (
-            f'<!doctype html>\n<html><head><meta charset="utf-8">'
-            f"<title>{html.escape(title)}</title></head>\n"
-            f"<body>\n<article>\n<h1>{html.escape(title)}</h1>\n"
-            f"<div>{html.escape(item.body)}</div>\n</article>\n</body></html>\n"
+        title = item.title or "Untitled"
+        meta = json.loads(item.meta_json or "{}") or {}
+        tokens = _markdown.parse(item.body)
+        # The page supplies its own h1. Keep the Markdown body subordinate to it.
+        for token in tokens:
+            if token.tag == "h1":
+                token.tag = "h2"
+        page = templates.get_template("articles.html.j2").render(
+            product=product,
+            title=title,
+            description=meta.get("meta_description") or title,
+            body=Markup(_markdown.renderer.render(tokens, _markdown.options, {})),
         )
-        # Write atomically (temp file + os.replace) so a crash mid-write can't corrupt an already
-        # published page; re-publishing the same item lands the same path (overwrite-safe).
-        target = blog_dir / f"{post_slug}.html"
-        tmp = blog_dir / f".{post_slug}.html.tmp"
-        tmp.write_text(page, encoding="utf-8")
-        os.replace(tmp, target)
+        with edit_site(product) as root:
+            if not (root / "site.css").exists():
+                # First publication can predate the landing build on an older site.
+                theme = product.site_theme or {
+                    "background_color": "#FFFFFF",
+                    "text_color": "#111111",
+                    "primary_color": "#1F3B3A",
+                    "accent_color": "#C2410C",
+                    "font_family": "system-ui, sans-serif",
+                }
+                install_theme(root, SiteTheme.model_validate(theme))
+            blog_dir = root / "blog"
+            blog_dir.mkdir(exist_ok=True)
+            write_file(blog_dir / f"{post_slug}.html", page)
+            refresh_index(root, product)
         return PublishResult(external_url=_external_url(product, post_slug))
 
     def delete(
@@ -84,5 +110,8 @@ class BlogAdapter:
     ) -> None:
         # Derive the file from the URL's last path segment; no-op if already gone (retract, S4.7).
         post_slug = external_url.rstrip("/").rsplit("/", 1)[-1]
-        path = workspace_path(product.slug) / "site" / "blog" / f"{post_slug}.html"
-        path.unlink(missing_ok=True)
+        if not POST_SLUG.fullmatch(post_slug):
+            raise ValueError("invalid article slug")
+        with edit_site(product) as root:
+            (root / "blog" / f"{post_slug}.html").unlink(missing_ok=True)
+            refresh_index(root, product)
