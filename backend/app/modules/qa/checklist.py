@@ -56,6 +56,7 @@ def _real_generate(
             + len(product.description or "")
             + len(brief.positioning)
             + len(product.marketing_domain or "")
+            + len(product.external_signup_url or "")
             + PROMPT_OVERHEAD_CHARS
         )
         reserve = cost_cents(QA_MODEL, input_chars // 3, QA_MAX_TOKENS)
@@ -79,6 +80,7 @@ def _real_generate(
         brief.positioning,
         product.marketing_domain,
         price_label,
+        external_signup_url=product.external_signup_url,
     )
 
 

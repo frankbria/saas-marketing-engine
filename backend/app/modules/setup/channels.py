@@ -281,6 +281,8 @@ def setup_product_channels(job, session: Session, *, generate: GenerateFn = _rea
             "Complete Stripe/banking onboarding (business details, bank account, payout schedule).",
         ),
     ):
+        if product.external_signup_url and category in {"payments", "email_auth"}:
+            continue
         _ensure_checklist_item(
             session,
             product.id,

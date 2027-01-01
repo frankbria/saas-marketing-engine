@@ -143,6 +143,19 @@ def test_channel_types_from_brief_ordered_and_deduped(session):
 # ---- happy path -------------------------------------------------------------------------
 
 
+def test_external_signup_omits_payment_and_email_setup(session):
+    from sqlmodel import select
+
+    product = _make_product(session)
+    product.external_signup_url = "https://example.com/start"
+    job = enqueue(session, "setup_channels", product_id=product.id)
+    setup_product_channels(job, session, generate=_stub_generate())
+    session.commit()
+    categories = {item.category for item in session.exec(select(SetupChecklistItem))}
+    assert "dns" in categories
+    assert categories.isdisjoint({"email_auth", "payments"})
+
+
 def test_setup_creates_channels_with_profiles(session):
     from sqlmodel import select
 

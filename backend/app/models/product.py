@@ -50,6 +50,7 @@ class Product(SQLModel, table=True):
     stripe_price_id: str | None = None
 
     marketing_domain: str | None = None
+    external_signup_url: str | None = None
     token_budget_cents_month: int = Field(default=0, ge=0)  # per-product hard cap (§5)
 
     # Crank cadence (S4.1): how often the scheduler enqueues a crank for this product.

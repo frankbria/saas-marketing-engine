@@ -38,7 +38,7 @@ from app.ai.client import (
 )
 from app.ai.pricing import cost_cents
 from app.config import settings
-from app.models import Product, StrategyBrief
+from app.models import LifecycleState, Product, StrategyBrief
 from app.modules.strategy.brief import month_to_date_cost_cents
 from app.worker import handler
 from app.workspace import workspace_path
@@ -74,10 +74,17 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-def render_site(slug: str, content: SiteContent, *, api_base_url: str) -> str:
+def render_site(
+    slug: str, content: SiteContent, *, api_base_url: str, external_signup_url: str | None = None
+) -> str:
     """Render the landing page HTML for one product. Pure: template + injected content only."""
     template = _env.get_template(_TEMPLATE_NAME)
-    return template.render(slug=slug, content=content, api_base_url=api_base_url)
+    return template.render(
+        slug=slug,
+        content=content,
+        api_base_url=api_base_url,
+        external_signup_url=external_signup_url,
+    )
 
 
 def build_site(product: Product, content: SiteContent) -> Path:
@@ -87,7 +94,12 @@ def build_site(product: Product, content: SiteContent) -> Path:
     tree is nginx's document root, so a rebuild of a live site must never expose a half-written
     page. Same reason those adapters have always done it.
     """
-    html = render_site(product.slug, content, api_base_url=settings.public_api_base_url)
+    html = render_site(
+        product.slug,
+        content,
+        api_base_url=settings.public_api_base_url,
+        external_signup_url=product.external_signup_url,
+    )
     site_dir = workspace_path(product.slug) / "site"
     site_dir.mkdir(parents=True, exist_ok=True)
     tmp = site_dir / ".index.html.tmp"
@@ -240,6 +252,10 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
     if product is None:
         raise LookupError(f"product {job.product_id} not found")
 
+    setup_states = (LifecycleState.SETUP_READY, LifecycleState.SETUP_DONE)
+    if product.lifecycle_state not in setup_states:
+        raise RuntimeError("site build requires an approved product still in setup")
+
     # The brand kit is the site's grounding (S2.1 depends on S1.2). Without it there's nothing to be
     # on-brand for — surface rather than rendering a blank site.
     if not product.brand_json:
@@ -266,9 +282,18 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
         remaining = budget - spent
 
     content, cost = generate(product, brand_kit, positioning, remaining)
+    # Setup can finish while the model is generating copy. Never replace a reviewed site.
+    session.refresh(product)
+    if product.lifecycle_state not in setup_states:
+        return cost
     site_dir = build_site(product, content)
+    product.smoke_test_json = None
     if product.marketing_domain:
         deploy_site(product, site_dir)
+        # External signup has no payment setup job. Channel prep can still run in setup_done.
+        if product.external_signup_url and product.lifecycle_state == LifecycleState.SETUP_READY:
+            product.lifecycle_state = LifecycleState.SETUP_DONE
+            product.updated_at = _utcnow()
     return cost
 
 

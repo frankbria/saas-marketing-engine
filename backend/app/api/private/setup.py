@@ -25,7 +25,7 @@ def trigger_site_build(product_id: int, session: SessionDep) -> dict:
     product = session.get(Product, product_id)
     if product is None:
         raise HTTPException(status_code=404, detail="product not found")
-    if product.lifecycle_state != LifecycleState.SETUP_READY:
+    if product.lifecycle_state not in (LifecycleState.SETUP_READY, LifecycleState.SETUP_DONE):
         raise HTTPException(
             status_code=409,
             detail=f"product is {product.lifecycle_state}, not setup_ready; approve strategy first",
@@ -44,11 +44,13 @@ def trigger_stripe_setup(product_id: int, session: SessionDep) -> dict:
         raise HTTPException(status_code=404, detail="product not found")
     # Setup begins only once the owner has approved the strategy — don't create paid external Stripe
     # resources for an unapproved product (mirrors the site-build gate above).
-    if product.lifecycle_state != LifecycleState.SETUP_READY:
+    if product.lifecycle_state not in (LifecycleState.SETUP_READY, LifecycleState.SETUP_DONE):
         raise HTTPException(
             status_code=409,
             detail=f"product is {product.lifecycle_state}, not setup_ready; approve strategy first",
         )
+    if product.external_signup_url:
+        raise HTTPException(status_code=409, detail="product handles signup externally")
     if product.monetization_model != MonetizationModel.CC_SUB:
         raise HTTPException(
             status_code=400,

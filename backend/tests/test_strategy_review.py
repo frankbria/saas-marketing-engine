@@ -153,6 +153,14 @@ def test_approve_transitions_to_setup_ready(client):
     assert brief["approved_at"] is not None
 
 
+def test_external_signup_needs_no_price(client):
+    c, engine = client
+    pid = _seed(engine, price=False)
+    c.patch(f"/api/private/products/{pid}", json={"external_signup_url": "https://example.com"})
+    assert c.post(f"/api/private/strategy/{pid}/approve").status_code == 200
+    assert c.post(f"/api/private/setup/{pid}/stripe").status_code == 409
+
+
 def test_approve_rejects_wrong_state(client):
     c, engine = client
     pid = _seed(engine, state=LifecycleState.DRAFT)

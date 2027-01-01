@@ -59,6 +59,21 @@ def _make_product(engine, *, price_id="price_123", domain="https://autoauthor.ap
         s.commit()
 
 
+def test_external_signup_blocks_existing_price(ctx):
+    app, engine = ctx
+    _make_product(engine, domain="example.com")
+    app.dependency_overrides[get_checkout_creator] = lambda: lambda **kw: pytest.fail("Stripe")
+    with TestClient(app) as client:
+        result = client.patch(
+            "/api/private/products/1", json={"external_signup_url": "https://example.com/start"}
+        )
+        assert result.json()["stripe_price_id"] == "price_123"
+        response = client.post(
+            f"/api/funnel/{result.json()['slug']}/checkout", json={"client_reference_id": "token"}
+        )
+        assert response.status_code == 409
+
+
 def test_checkout_returns_url_and_passes_attribution(ctx):
     app, engine = ctx
     _make_product(engine)

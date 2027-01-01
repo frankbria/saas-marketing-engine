@@ -6,6 +6,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { createProduct, type MonetizationModel } from "@/lib/api"
 import { readTokenBudget } from "@/lib/token-budget"
+import { SignupUrlField } from "../signup-url"
 
 // ponytail: native styled inputs over five new shadcn primitives — internal firewalled tool.
 const field =
@@ -36,6 +37,7 @@ export default function NewProductPage() {
         description: String(data.get("description") ?? "").trim() || undefined,
         monetization_model: data.get("monetization_model") as MonetizationModel,
         marketing_domain: String(data.get("marketing_domain") ?? "").trim() || undefined,
+        external_signup_url: String(data.get("external_signup_url") ?? "").trim() || undefined,
         token_budget_cents_month: budget,
       })
       router.push("/products")
@@ -83,6 +85,8 @@ export default function NewProductPage() {
           Marketing domain
           <input name="marketing_domain" className={field} placeholder="yoursaas.app" />
         </label>
+
+        <SignupUrlField />
 
         <label className="flex flex-col gap-1 text-sm font-medium">
           Token budget (cents / month)

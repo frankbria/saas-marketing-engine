@@ -28,6 +28,12 @@
     ul.value-props li { padding: 0.4rem 0 0.4rem 1.75rem; position: relative; }
     ul.value-props li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
     .cta { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
+    {% if external_signup_url %}
+    #external-signup {
+      padding: 0.75rem 1.25rem; border-radius: 8px; background: var(--primary);
+      color: #fff; font-weight: 600; text-decoration: none;
+    }
+    {% else %}
     #email-error { flex-basis: 100%; margin: 0; color: #b91c1c; font-size: 0.95rem; }
     #email-capture button:disabled { opacity: 0.6; cursor: not-allowed; }
     button, input[type="email"] {
@@ -41,6 +47,7 @@
       position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
       overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
     }
+    {% endif %}
   </style>
 </head>
 <body>
@@ -51,6 +58,9 @@
       {% for prop in content.value_props %}<li>{{ prop }}</li>{% endfor %}
     </ul>
     <div class="cta">
+      {% if external_signup_url %}
+      <a id="external-signup" href="{{ external_signup_url }}">Start free trial</a>
+      {% else %}
       <!-- <EmailCapture>: POSTs the public funnel /lead endpoint, fires the `signup` event -->
       <form id="email-capture">
         <label for="email-input" class="sr-only">Email address</label>
@@ -60,6 +70,7 @@
       <!-- <StripeCheckout>: starts Checkout carrying client_reference_id (Stripe session is S2.3) -->
       <button id="checkout" type="button">Subscribe</button>
       <p id="email-error" role="alert" hidden></p>
+      {% endif %}
     </div>
   </main>
 
@@ -69,14 +80,28 @@
       var API = {{ api_base_url | tojson }};
       var SLUG = {{ slug | tojson }};
 
-      // --- UTM capture + first-touch cookie ---
+      {% if not external_signup_url %}
       function getCookie(n) { return (document.cookie.match("(^|;)\\s*" + n + "\\s*=\\s*([^;]+)") || [])[2]; }
       function setCookie(n, v) { document.cookie = n + "=" + v + ";path=/;max-age=31536000;SameSite=Lax"; }
+      {% endif %}
       var params = new URLSearchParams(location.search);
       var utm = {};
       ["source", "medium", "campaign", "content", "term"].forEach(function (k) {
         var v = params.get("utm_" + k); if (v) utm["utm_" + k] = v;
       });
+      {% if external_signup_url %}
+      // Navigation never waits for analytics, even when the API is offline.
+      function count(path) {
+        fetch(API + "/api/funnel/" + SLUG + path, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(utm), keepalive: true, credentials: "omit"
+        }).catch(function () {});
+      }
+      document.getElementById("external-signup").addEventListener("click", function () {
+        count("/click");
+      });
+      count("/visit");
+      {% else %}
       var token = getCookie("first_touch_token");
       if (!token) {
         token = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
@@ -137,6 +162,7 @@
           .then(function (r) { return r.json(); })
           .then(function (d) { if (d && d.url) location.href = d.url; });
       });
+      {% endif %}
     })();
   </script>
 </body>

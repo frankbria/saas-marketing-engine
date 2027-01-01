@@ -57,6 +57,15 @@ def _make_priced_product(
 # ---- persistence ---------------------------------------------------------------------------
 
 
+def test_external_signup_skips_queued_stripe_job(session):
+    product = _make_priced_product(session)
+    job = enqueue(session, "stripe_setup", product_id=product.id)
+    product.external_signup_url = "https://example.com/trial"
+    session.commit()
+    assert stripe_mod.setup_stripe(job, session, create=lambda *_: pytest.fail("Stripe")) == 0
+    assert product.stripe_price_id is None
+
+
 def test_setup_persists_stripe_price_id(session):
     product = _make_priced_product(session)
     job = enqueue(session, "stripe_setup", product_id=product.id)

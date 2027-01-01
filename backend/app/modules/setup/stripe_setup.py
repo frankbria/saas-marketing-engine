@@ -44,6 +44,9 @@ def setup_stripe(job, session: Session, *, create: CreateFn = _real_create) -> i
     if product is None:
         raise LookupError(f"product {job.product_id} not found")
 
+    if product.external_signup_url:
+        return 0  # The product may have switched modes while the job was queued.
+
     # Only cc_sub takes a Stripe subscription in v1 (matches the S1.3 pricing constraint). Refuse
     # rather than create a Stripe object nothing downstream would use.
     if product.monetization_model != MonetizationModel.CC_SUB:

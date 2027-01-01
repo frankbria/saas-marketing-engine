@@ -133,6 +133,7 @@ def approve_strategy(product_id: int, session: SessionDep) -> Product:
         raise HTTPException(status_code=400, detail="brand kit not generated yet")
     if (
         product.monetization_model == MonetizationModel.CC_SUB
+        and not product.external_signup_url
         and product.price_amount_cents is None
     ):
         raise HTTPException(status_code=400, detail="price not set yet")

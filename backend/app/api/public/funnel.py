@@ -101,6 +101,8 @@ def _record(
     slug: str, event_type: FunnelEventType, payload: VisitCreate, session: Session
 ) -> dict[str, str]:
     product = _product_or_404(session, slug)
+    if event_type == FunnelEventType.CLICK and not product.external_signup_url:
+        raise HTTPException(status_code=409, detail="external signup is disabled")
     event = FunnelEvent(product_id=product.id, event_type=event_type, **payload.model_dump())
     session.add(event)
     session.commit()
@@ -112,6 +114,18 @@ def record_visit(slug: str, payload: VisitCreate, session: SessionDep) -> dict[s
     return _record(slug, FunnelEventType.VISIT, payload, session)
 
 
+@router.post("/{slug}/click", status_code=201, dependencies=[RateLimited])
+def record_click(slug: str, payload: VisitCreate, session: SessionDep) -> dict[str, str]:
+    return _record(slug, FunnelEventType.CLICK, payload, session)
+
+
+def _local_funnel(session: Session, slug: str) -> Product:
+    product = _product_or_404(session, slug)
+    if product.external_signup_url:
+        raise HTTPException(status_code=409, detail="product handles signup externally")
+    return product
+
+
 @router.post("/{slug}/lead", status_code=201, dependencies=[RateLimited])
 def record_lead(
     slug: str,
@@ -120,7 +134,7 @@ def record_lead(
     background: BackgroundTasks,
     send: Annotated[WelcomeSender, Depends(get_welcome_sender)],
 ) -> dict[str, str]:
-    product = _product_or_404(session, slug)
+    product = _local_funnel(session, slug)
     event = FunnelEvent(
         product_id=product.id, event_type=FunnelEventType.LEAD, **payload.model_dump()
     )
@@ -143,7 +157,7 @@ def start_checkout(
     create: Annotated[CheckoutCreator, Depends(get_checkout_creator)],
 ) -> dict[str, str]:
     """Start a Stripe Checkout subscription, carrying the funnel's attribution token."""
-    product = _product_or_404(session, slug)
+    product = _local_funnel(session, slug)
     if not product.stripe_price_id:
         raise HTTPException(status_code=409, detail="stripe not configured for this product")
     base = _site_base_url(product)

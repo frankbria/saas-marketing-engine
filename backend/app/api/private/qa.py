@@ -49,10 +49,13 @@ def run_smoke(product_id: int, session: SessionDep) -> SmokeTestResult:
             "the smoke test runs after setup completes",
         )
 
+    signup_url = product.external_signup_url
     result = run_smoke_test(product)
     # The gate was checked before the (synchronous) run; re-check after so two overlapping POSTs
     # can't both start from setup_done and have the slower one overwrite the verdict.
     session.refresh(product)
+    if product.external_signup_url != signup_url:
+        raise HTTPException(status_code=409, detail="signup changed during smoke test")
     if product.lifecycle_state != LifecycleState.SETUP_DONE:
         raise HTTPException(
             status_code=409,
@@ -98,10 +101,16 @@ def emit_checklist(product_id: int, session: SessionDep) -> LaunchChecklist:
             detail="run and pass the pre-QA smoke test before emitting the launch checklist",
         )
 
+    # The workspace is served in place. A rebuild can replace the link after a smoke pass.
+    if product.external_signup_url and not run_smoke_test(product).passed:
+        raise HTTPException(status_code=409, detail="check the signup link and rerun smoke")
+    verdict = product.smoke_test_json
     checklist = emit_launch_checklist(product, session, smoke)
     # Re-check the gate after the (synchronous) read so two overlapping POSTs can't both start from
     # setup_done and double-cross the gate.
     session.refresh(product)
+    if product.smoke_test_json != verdict:
+        raise HTTPException(status_code=409, detail="smoke result changed during checklist")
     if product.lifecycle_state != LifecycleState.SETUP_DONE:
         raise HTTPException(
             status_code=409,
@@ -224,6 +233,8 @@ def go_live(product_id: int, session: SessionDep) -> Product:
             )
 
     _check_gate()
+    if product.external_signup_url and not run_smoke_test(product).passed:
+        raise HTTPException(status_code=409, detail="external signup smoke test failed")
     # Re-read product + items and re-validate the full gate right before the write, so a `PATCH`
     # that flipped a blocking item (or a state change) between the first check and the commit is
     # caught rather than overrun.

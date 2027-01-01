@@ -20,6 +20,7 @@ import {
 import { ChannelSetup } from "./channel-setup"
 import { ContentCalendar } from "./content-calendar"
 import { Funnel } from "./funnel"
+import { SignupSettings } from "../signup-url"
 import { LaunchChecklist } from "./launch-checklist"
 import { ManualCrank } from "./manual-crank"
 import { PublishedContent } from "./published-content"
@@ -106,7 +107,14 @@ export default async function ProductDetailPage({
       </div>
       <h1 className="text-xl font-medium">{product.name}</h1>
 
-      <Funnel productId={productId} />
+      {["qa", "live", "paused"].includes(product.lifecycle_state) ? (
+        <p className="break-words text-sm text-muted-foreground">
+          Signup (locked after setup) — {product.external_signup_url ?? "Local checkout"}
+        </p>
+      ) : (
+        <SignupSettings id={productId} url={product.external_signup_url} />
+      )}
+      <Funnel productId={productId} external={!!product.external_signup_url} />
 
       <ContentCalendar productId={productId} />
 

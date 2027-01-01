@@ -39,6 +39,8 @@ def funnel_rollup(session: Session, product: Product) -> dict:
     # publish count under that name told the operator nothing about whether anyone was reached,
     # and reading like an audience metric is what kept the original defect invisible.
     stages = {"published": 0, "reach": 0, "visits": 0, "signups": 0, "paid": 0}
+    if product.external_signup_url:
+        stages["clicks"] = 0
     revenue_cents = 0
 
     metrics = session.exec(select(MetricEvent).where(MetricEvent.product_id == product.id)).all()
@@ -67,6 +69,9 @@ def funnel_rollup(session: Session, product: Product) -> dict:
         if event.event_type == FunnelEventType.VISIT:
             stages["visits"] += 1
             values["visits"] += 1
+        elif event.event_type == FunnelEventType.CLICK and product.external_signup_url:
+            stages["clicks"] += 1
+            values["clicks"] = values.get("clicks", 0) + 1
         elif event.event_type == FunnelEventType.LEAD:
             stages["signups"] += 1
             values["signups"] += 1

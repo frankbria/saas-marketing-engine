@@ -11,11 +11,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, HttpUrl, field_validator
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models.product import MonetizationModel, Product
+from app.models.product import LifecycleState, MonetizationModel, Product
 from app.workspace import create_workspace, remove_workspace
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -28,7 +28,23 @@ def slugify(name: str) -> str:
     return slug or "product"
 
 
-class ProductCreate(BaseModel):
+class SignupConfig(BaseModel):
+    external_signup_url: str | None = None
+
+    @field_validator("external_signup_url")
+    @classmethod
+    def _https_signup(cls, value: str | None) -> str | None:
+        if not value or not (value := value.strip()):
+            return None
+        if not re.match(r"^https://[^/\\?#]", value, re.I) or re.search(r"[\s\\\x00-\x1f]", value):
+            raise ValueError("Enter an absolute HTTPS signup URL")
+        url = HttpUrl(value)
+        if url.username or url.password:
+            raise ValueError("Signup URLs must not contain credentials")
+        return value
+
+
+class ProductCreate(SignupConfig):
     name: str = Field(min_length=1)
     repo_url: str | None = None
     repo_local_path: str | None = None
@@ -48,7 +64,7 @@ class ProductCreate(BaseModel):
 # lifecycle_state is intentionally NOT editable here — transitions go through the
 # state machine via dedicated actions in later phases (S1.4 approve, S3.2 go-live),
 # not a raw field set. This PATCH edits product *config* only.
-class ProductUpdate(BaseModel):
+class ProductUpdate(SignupConfig):
     name: str | None = None
     repo_url: str | None = None
     repo_local_path: str | None = None
@@ -114,7 +130,20 @@ def update_product(product_id: int, payload: ProductUpdate, session: SessionDep)
     if product is None:
         raise HTTPException(status_code=404, detail="product not found")
     prev_amount, prev_interval = product.price_amount_cents, product.price_interval
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    if (
+        changes.get("external_signup_url", product.external_signup_url)
+        != product.external_signup_url
+    ):
+        if product.lifecycle_state in (
+            LifecycleState.QA,
+            LifecycleState.LIVE,
+            LifecycleState.PAUSED,
+        ):
+            raise HTTPException(status_code=409, detail="signup URL is locked after setup")
+        product.smoke_test_json = None
+        product.launch_checklist_json = None
+    for field, value in changes.items():
         setattr(product, field, value)
     # Keep the invariant "stripe_price_id is set ⟹ product is a priced cc_sub" (S2.3). Clear it only
     # on a *real* change: a different price (the old Stripe Price is stale — Prices are immutable, a
