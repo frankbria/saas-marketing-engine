@@ -10,6 +10,7 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
 
+from app.config import settings
 from app.models import Product
 from app.site_theme import SiteTheme, readable
 from app.workspace import workspace_path
@@ -59,7 +60,12 @@ def refresh_index(root: Path, product: Product, landing_html: str | None = None)
         title = re.search(r"<title>(.*?)</title>", path.read_text(encoding="utf-8"), re.S)
         posts.append((path.stem, unescape(title[1]) if title and title[1] else path.stem))
     posts.sort(key=lambda post: int(post[0].rsplit("-", 1)[1]), reverse=True)
-    page = templates.get_template("articles.html.j2").render(product=product, posts=posts)
+    page = templates.get_template("articles.html.j2").render(
+        product=product,
+        posts=posts,
+        api_base_url=settings.public_api_base_url.rstrip("/"),
+        attribution={"utm_source": "blog", "utm_medium": "blog_index"},
+    )
     write_file(blog / "index.html", page)
     landing = root / "index.html"
     if landing_html is not None:

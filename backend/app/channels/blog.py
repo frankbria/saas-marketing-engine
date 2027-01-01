@@ -19,6 +19,7 @@ from app.channels.base import PublishResult
 from app.config import settings
 from app.models import Channel, ContentItem, Product
 from app.models.channel import ChannelType
+from app.modules.metrics.utm import utm_params
 from app.site_pages import POST_SLUG, edit_site, install_theme, refresh_index, templates, write_file
 from app.site_theme import SiteTheme
 
@@ -78,12 +79,19 @@ class BlogAdapter:
         title = item.title or "Untitled"
         meta = json.loads(item.meta_json or "{}") or {}
         tokens = _markdown.parse(item.body)
+        # Compare the visible heading, ignoring emphasis and links. Leave later headings alone.
+        if tokens and tokens[0].type == "heading_open" and tokens[0].tag == "h1":
+            heading = "".join(child.content for child in tokens[1].children or [])
+            if heading.split() == title.split():
+                del tokens[:3]  # heading_open, inline, heading_close
         # The page supplies its own h1. Keep the Markdown body subordinate to it.
         for token in tokens:
             if token.tag == "h1":
                 token.tag = "h2"
         page = templates.get_template("articles.html.j2").render(
             product=product,
+            api_base_url=settings.public_api_base_url.rstrip("/"),
+            attribution=utm_params(product, channel, item) if product.external_signup_url else {},
             title=title,
             description=meta.get("meta_description") or title,
             body=Markup(_markdown.renderer.render(tokens, _markdown.options, {})),

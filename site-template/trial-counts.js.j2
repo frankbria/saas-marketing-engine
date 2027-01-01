@@ -1,0 +1,11 @@
+// Navigation never waits for analytics, even when the API is offline.
+function count(path) {
+  fetch(API + "/api/funnel/" + SLUG + path, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(utm), keepalive: true, credentials: "omit", referrerPolicy: "no-referrer"
+  }).catch(function () {});
+}
+document.getElementById("external-signup").addEventListener("click", function () {
+  count("/click");
+});
+count("/visit");
