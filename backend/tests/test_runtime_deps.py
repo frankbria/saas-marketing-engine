@@ -23,6 +23,8 @@ import tomllib
 from importlib.metadata import packages_distributions
 from pathlib import Path
 
+from packaging.requirements import Requirement
+
 BACKEND = Path(__file__).resolve().parents[1]
 APP = BACKEND / "app"
 
@@ -95,8 +97,9 @@ def test_every_module_scope_import_is_a_declared_runtime_dependency():
 def test_httpx_is_a_runtime_dependency_not_a_dev_one():
     """The specific regression: httpx back in dev-only would silently re-break the GPU image."""
     data = tomllib.loads((BACKEND / "pyproject.toml").read_text())
-    runtime = [d for d in data["project"]["dependencies"] if d.lower().startswith("httpx")]
-    dev = [d for d in data["dependency-groups"]["dev"] if d.lower().startswith("httpx")]
+    # Compare parsed names so the Starlette test transport (httpx2) is independent.
+    runtime = [d for d in data["project"]["dependencies"] if Requirement(d).name.lower() == "httpx"]
+    dev = [d for d in data["dependency-groups"]["dev"] if Requirement(d).name.lower() == "httpx"]
 
     assert runtime, "httpx must be in [project] dependencies — the GPU image installs --no-dev"
     assert runtime[0].startswith("httpx=="), f"house style is an == pin, got {runtime[0]!r}"

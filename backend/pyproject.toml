@@ -35,6 +35,7 @@ dev = [
     "pytest-cov==7.0.0",
     "ruff==0.12.5",
     "black==26.10.1",
+    "httpx2==2.18.1",
 ]
 
 [tool.black]
