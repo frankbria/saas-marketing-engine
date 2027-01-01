@@ -157,7 +157,9 @@ def test_calendar_item_field_shape(ctx):
     assert item["critic_score"] == 0.9
     assert item["scheduled_for"].startswith("2026-07-01T11:00")
     assert item["published_at"].startswith("2026-07-01T12:00")
-    assert item["created_at"].startswith("2026-")
+    # created_at is stamped at insert time (not set above), so only its shape is fixed:
+    # an ISO timestamp. Pinning the year broke this test when the clock reached 2027.
+    assert datetime.fromisoformat(item["created_at"])
     assert item["external_url"] == "https://reddit.example/post1"
     assert item["metrics"] == ZERO_METRICS
 
