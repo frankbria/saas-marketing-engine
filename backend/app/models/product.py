@@ -9,7 +9,7 @@ tables if multi-plan pricing or richer brand modeling materializes (TECH_SPEC §
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlmodel import Field, SQLModel
+from sqlmodel import JSON, Field, SQLModel
 
 
 class MonetizationModel(StrEnum):
@@ -51,6 +51,7 @@ class Product(SQLModel, table=True):
 
     marketing_domain: str | None = None
     external_signup_url: str | None = None
+    site_theme: dict[str, str] | None = Field(default=None, sa_type=JSON)
     token_budget_cents_month: int = Field(default=0, ge=0)  # per-product hard cap (§5)
 
     # Crank cadence (S4.1): how often the scheduler enqueues a crank for this product.

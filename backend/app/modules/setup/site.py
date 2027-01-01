@@ -17,7 +17,6 @@ are operational steps the live smoke test (S2.7) and end-to-end DoD (S6.4) exerc
 
 from __future__ import annotations
 
-import os
 import re
 import shlex
 import subprocess
@@ -25,7 +24,6 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlmodel import Session, select
 
 from app.ai.client import (
@@ -40,13 +38,9 @@ from app.ai.pricing import cost_cents
 from app.config import settings
 from app.models import LifecycleState, Product, StrategyBrief
 from app.modules.strategy.brief import month_to_date_cost_cents
+from app.site_pages import edit_site, install_theme, refresh_index, stylesheet, templates
+from app.site_theme import SiteTheme, readable
 from app.worker import handler
-from app.workspace import workspace_path
-
-# site-template/ lives at the repo root, four parents up from this file
-# (setup → modules → app → backend → repo root).
-_TEMPLATE_DIR = Path(__file__).resolve().parents[4] / "site-template"
-_TEMPLATE_NAME = "index.html.j2"
 
 # marketing_domain becomes a filesystem path component AND an nginx `server_name` — both dangerous
 # if it isn't a real hostname. The product API takes it as a free-form string, so reject anything
@@ -55,13 +49,6 @@ _TEMPLATE_NAME = "index.html.j2"
 _HOSTNAME_RE = re.compile(
     r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
     r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$"
-)
-
-# Autoescape unconditionally — AI/owner copy is injected into a public page, so escaping is an
-# XSS guard, not a nicety. `| tojson` in the template handles the JS-string config safely.
-_env = Environment(
-    loader=FileSystemLoader(str(_TEMPLATE_DIR)),
-    autoescape=select_autoescape(default=True, default_for_string=True),
 )
 
 # generate(product, brand_kit, positioning, remaining_cents) -> (content, cost_cents)
@@ -74,12 +61,29 @@ def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def _generated_theme(content: SiteContent) -> SiteTheme:
+    return SiteTheme(
+        background_color=content.background_color,
+        text_color=readable(content.background_color, content.text_color),
+        primary_color=content.primary_color,
+        accent_color=content.accent_color,
+        font_family=content.font_family,
+    )
+
+
 def render_site(
-    slug: str, content: SiteContent, *, api_base_url: str, external_signup_url: str | None = None
+    slug: str,
+    content: SiteContent,
+    *,
+    api_base_url: str,
+    external_signup_url: str | None = None,
+    product_name: str = "",
+    inline_css: bool = True,
 ) -> str:
     """Render the landing page HTML for one product. Pure: template + injected content only."""
-    template = _env.get_template(_TEMPLATE_NAME)
-    return template.render(
+    return templates.get_template("index.html.j2").render(
+        css=stylesheet(_generated_theme(content)) if inline_css else None,
+        product_name=product_name,
         slug=slug,
         content=content,
         api_base_url=api_base_url,
@@ -99,12 +103,17 @@ def build_site(product: Product, content: SiteContent) -> Path:
         content,
         api_base_url=settings.public_api_base_url,
         external_signup_url=product.external_signup_url,
+        product_name=product.name,
+        inline_css=False,
     )
-    site_dir = workspace_path(product.slug) / "site"
-    site_dir.mkdir(parents=True, exist_ok=True)
-    tmp = site_dir / ".index.html.tmp"
-    tmp.write_text(html, encoding="utf-8")
-    os.replace(tmp, site_dir / "index.html")
+    theme = (
+        SiteTheme.model_validate(product.site_theme)
+        if product.site_theme
+        else _generated_theme(content)
+    )
+    with edit_site(product) as site_dir:
+        install_theme(site_dir, theme)
+        refresh_index(site_dir, product, html)
     return site_dir
 
 
@@ -183,6 +192,7 @@ def deploy_site(product: Product, site_dir: Path) -> Path:
         f"    include {snippets}/sme-public-api.conf;\n"
         f"    location ~ /\\. {{ deny all; }}\n"
         f"    location ~ \\.tmp$ {{ deny all; }}\n"
+        f"    location = /blog/ {{ try_files /blog/index.html =404; }}\n"
         f"    location /blog/ {{ try_files $uri $uri.html =404; }}\n"
         f"    location /podcast/ {{ try_files $uri =404; }}\n"
         f"    location / {{ try_files $uri $uri.html $uri/ /index.html; }}\n"

@@ -21,6 +21,40 @@ link in a browser as well. Smoke verifies the configured destination in the arti
 without opening the external site. Visits and outbound clicks are best-effort counts.
 The product owns signup and payment records.
 
+## Site theme and articles
+
+Set `site_theme` on the private product POST or PATCH before the site build.
+The following example pins the complete palette and font across rebuilds.
+
+```json
+{
+  "site_theme": {
+    "background_color": "#FFF7EA",
+    "text_color": "#1F3B3A",
+    "primary_color": "#1F3B3A",
+    "accent_color": "#C2410C",
+    "font_family": "'Nunito Sans', system-ui, sans-serif"
+  }
+}
+```
+
+Use six-digit hex colours and a text/background contrast of at least 4.5 to 1.
+The renderer picks contrasting labels for buttons and falls back to black or
+white for unreadable headings or links. Send `site_theme: null` to resume
+generated styling. Rebuild the site after theme edits. Articles use the
+same local stylesheet as the landing page.
+
+Nunito Sans uses the Latin variable WOFF2 from `@fontsource-variable/nunito-sans`
+6.0.2 (`nunito-sans-latin-wght-normal.woff2`). Its SIL Open Font License ships
+in `site-template/OFL.txt` and beside the served font. Other families rely on
+the visitor's installed fonts.
+
+Rebuild older sites to install the article navigation and updated nginx
+rules. Published article files populate `/blog/` and the first article adds
+a link on the landing page. Rebuilding the landing page preserves existing
+articles. Previously published plain-text articles need republication to
+render their Markdown.
+
 ## Develop
 
 ```bash

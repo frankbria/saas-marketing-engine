@@ -4,53 +4,12 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>{{ content.headline }}</title>
-  <style>
-    :root {
-      --primary: {{ content.primary_color }};
-      --accent: {{ content.accent_color }};
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: {{ content.font_family }};
-      color: #111;
-      line-height: 1.5;
-    }
-    .hero {
-      max-width: 720px;
-      margin: 0 auto;
-      padding: 4rem 1.5rem;
-      text-align: center;
-    }
-    h1 { font-size: 2.5rem; color: var(--primary); margin: 0 0 1rem; }
-    .subhead { font-size: 1.25rem; color: #444; margin: 0 0 2rem; }
-    ul.value-props { list-style: none; padding: 0; margin: 0 0 2.5rem; text-align: left; display: inline-block; }
-    ul.value-props li { padding: 0.4rem 0 0.4rem 1.75rem; position: relative; }
-    ul.value-props li::before { content: "✓"; position: absolute; left: 0; color: var(--accent); font-weight: 700; }
-    .cta { display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; }
-    {% if external_signup_url %}
-    #external-signup {
-      padding: 0.75rem 1.25rem; border-radius: 8px; background: var(--primary);
-      color: #fff; font-weight: 600; text-decoration: none;
-    }
-    {% else %}
-    #email-error { flex-basis: 100%; margin: 0; color: #b91c1c; font-size: 0.95rem; }
-    #email-capture button:disabled { opacity: 0.6; cursor: not-allowed; }
-    button, input[type="email"] {
-      font: inherit; padding: 0.75rem 1.25rem; border-radius: 8px; border: 1px solid #ccc;
-    }
-    button { cursor: pointer; border: none; color: #fff; font-weight: 600; }
-    #checkout { background: var(--primary); }
-    #email-capture button { background: var(--accent); }
-    form#email-capture { display: flex; gap: 0.5rem; }
-    .sr-only {
-      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-    }
-    {% endif %}
-  </style>
+  {% if css %}<style>{{ css | safe }}</style>{% else %}
+  <link rel="stylesheet" href="/site.css">
+  {% endif %}
 </head>
 <body>
+  <header><span class="brand">{{ product_name }}</span><!-- published-articles --></header>
   <main class="hero">
     <h1>{{ content.headline }}</h1>
     <p class="subhead">{{ content.subhead }}</p>

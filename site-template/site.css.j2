@@ -1,0 +1,84 @@
+{% if "nunito sans" in theme.font_family | lower %}
+@font-face {
+  font-family: "Nunito Sans";
+  src: url("nunito-sans.woff2") format("woff2");
+  font-weight: 200 1000;
+  font-display: swap;
+}
+{% endif %}
+:root {
+  --primary: {{ theme.primary_color }};
+  --accent: {{ theme.accent_color }};
+  --paper: {{ theme.background_color }};
+  --ink: {{ theme.text_color }};
+  --heading: {{ readable(theme.background_color, theme.primary_color) }};
+  --link: {{ readable(theme.background_color, theme.accent_color) }};
+  --rule: color-mix(in srgb, var(--ink) 19%, transparent);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: {{ theme.font_family | safe }};
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+  padding: 0 clamp(1.25rem, 5vw, 4rem);
+}
+a { color: var(--link); text-underline-offset: .24em; font-weight: 750; }
+a:hover { text-decoration-thickness: .15em; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+header {
+  max-width: 66rem;
+  margin: auto;
+  min-height: 5.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+.brand { color: var(--heading); font-size: 1.32rem; font-weight: 900; letter-spacing: -.035em; text-decoration: none; }
+.brand::before {
+  content: ""; display: inline-block; width: .7em; height: .77em;
+  border-inline: .3em solid var(--accent); transform: skew(-16deg); margin-right: .5em;
+  box-sizing: border-box;
+}
+h1, h2, h3, h4 { line-height: 1.18; letter-spacing: -.035em; color: var(--heading); text-wrap: balance; }
+h1 { font-size: clamp(2.25rem, 5.6vw, 3.7rem); font-weight: 850; margin: 0 0 1.4rem; }
+.hero { max-width: 48rem; margin: auto; padding: clamp(3rem, 9vh, 7rem) 0; text-align: center; }
+.hero h1 { font-size: clamp(2.55rem, 6.8vw, 4.6rem); line-height: 1.08; }
+.subhead { font-size: clamp(1.15rem, 2vw, 1.4rem); margin: auto; max-width: 36rem; text-wrap: balance; }
+.value-props { list-style: none; padding: 0; margin: 2rem auto 2.5rem; text-align: left; display: inline-block; }
+.value-props li { position: relative; padding: .37rem 0 .37rem 1.9rem; font-size: 1.1rem; }
+.value-props li::before { content: "✓"; position: absolute; left: 0; color: var(--link); font-weight: 900; }
+.cta, #email-capture { display: flex; gap: .75rem; justify-content: center; flex-wrap: wrap; }
+button, input, .trial, #external-signup {
+  font: inherit; padding: .85rem 1.5rem; border-radius: .6rem;
+  max-width: 100%; min-width: 0; border: 1px solid var(--ink);
+}
+input { color: var(--ink); background: var(--paper); }
+input::placeholder { color: var(--ink); opacity: 1; }
+button, .trial, #external-signup {
+  display: inline-block; text-decoration: none; cursor: pointer;
+  background: var(--primary); color: {{ readable(theme.primary_color, "#FFFFFF") }};
+  border: none; font-weight: 800; font-size: 1.12rem;
+}
+.trial::after, #external-signup::after { content: " →"; margin-left: .5em; }
+#email-capture button { background: var(--accent); color: {{ readable(theme.accent_color, "#FFFFFF") }}; }
+#email-error { flex-basis: 100%; margin: 0; color: var(--link); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.reading { max-width: 42rem; margin: auto; padding: clamp(2.5rem, 7vw, 5rem) 0; }
+.eyebrow { color: var(--link); text-transform: uppercase; letter-spacing: .15em; font-size: .81rem; font-weight: 850; margin: 0 0 1rem; }
+article { font-size: clamp(1.075rem, 2vw, 1.2rem); line-height: 1.75; }
+article h2, article h3 { margin: 1.6em 0 .6em; }
+article p { margin: 0 0 1.15em; }
+article li { margin-bottom: .45em; padding-left: .2em; }
+article li::marker { color: var(--link); font-weight: bold; }
+article ol, article ul { padding-left: 1.5em; }
+article blockquote { margin: 1.6em 0; padding-left: 1.2em; border-left: .2em solid var(--accent); font-style: italic; }
+article pre { overflow: auto; padding: 1rem; border: 1px solid var(--rule); }
+footer { margin-top: 2.5rem; border-top: 1px solid var(--rule); padding-top: 2rem; }
+.archive { padding: 0; list-style: none; }
+.archive li { padding: 1.35rem 0; border-bottom: 1px solid var(--rule); }
+.archive a { font-size: 1.35rem; color: var(--heading); }

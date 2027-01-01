@@ -14,7 +14,7 @@ def _columns(engine, table):
     return {c["name"] for c in inspect(engine).get_columns(table)}
 
 
-def test_external_signup_preserves_existing_products(tmp_path):
+def test_site_settings_preserve_existing_products(tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'old.db'}")
     with engine.begin() as conn:
         conn.execute(text("CREATE TABLE product (id INTEGER PRIMARY KEY, name TEXT)"))
@@ -22,10 +22,8 @@ def test_external_signup_preserves_existing_products(tmp_path):
     _backfill_additive_columns(engine)
     _backfill_additive_columns(engine)
     with engine.connect() as conn:
-        assert conn.execute(text("SELECT name, external_signup_url FROM product")).one() == (
-            "Widget",
-            None,
-        )
+        row = conn.execute(text("SELECT name, external_signup_url, site_theme FROM product")).one()
+        assert row == ("Widget", None, None)
 
 
 def test_backfill_adds_missing_column_to_existing_table(tmp_path):

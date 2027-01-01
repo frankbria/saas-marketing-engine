@@ -79,6 +79,28 @@ def test_external_signup(client):
     assert c.post(f"{base}/click", json={}).status_code == 409
 
 
+def test_exact_site_theme(client):
+    c, _ = client
+    theme = {
+        "primary_color": "#1F3B3A",
+        "accent_color": "#C2410C",
+        "background_color": "#FFF7EA",
+        "text_color": "#1F3B3A",
+        "font_family": "Nunito Sans",
+    }
+    product = c.post("/api/private/products", json={"name": "Sample", "site_theme": theme}).json()
+    path = f"/api/private/products/{product['id']}"
+    assert c.get(path).json()["site_theme"] == theme
+    for field, bad in [
+        ("font_family", "</style><script>"),
+        ("font_family", "serif; color:red"),
+        ("text_color", "#FFF7EA"),
+        ("background_color", "url(example.com)"),
+    ]:
+        assert c.patch(path, json={"site_theme": {**theme, field: bad}}).status_code == 422
+    assert c.patch(path, json={"site_theme": None}).json()["site_theme"] is None
+
+
 def test_list_and_get(client):
     c, _ = client
     pid = c.post("/api/private/products", json={"name": "Widget"}).json()["id"]

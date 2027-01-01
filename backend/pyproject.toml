@@ -27,6 +27,8 @@ dependencies = [
     # provisioning and publishing at import time, in production, blamed on an unrelated bump.
     # The GPU worker image installs `--no-dev` from the lockfile, so the split is load-bearing.
     "httpx==0.28.1",
+    "markdown-it-py==4.4.0",
+    "markupsafe==3.0.3",
 ]
 
 [dependency-groups]

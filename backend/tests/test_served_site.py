@@ -203,6 +203,7 @@ def test_vhost_hardens_the_app_mutated_document_root(session, workspace):
     assert "location ~ /\\. { deny all; }" in vhost
     assert "location ~ \\.tmp$ { deny all; }" in vhost
     assert "location /blog/ { try_files $uri $uri.html =404; }" in vhost
+    assert "location = /blog/ { try_files /blog/index.html =404; }" in vhost
     assert "location /podcast/ { try_files $uri =404; }" in vhost
 
 
@@ -284,17 +285,81 @@ def test_retracted_blog_post_is_removed_from_the_served_root(session, workspace)
     assert not served.exists()
 
 
-def test_publishing_a_post_does_not_disturb_the_landing_page(session, workspace):
-    """The old model rebuilt the served root wholesale; a per-publish sync must not touch
-    index.html (nor briefly remove it)."""
+def test_blog_navigation_tracks_published_articles(session, workspace):
     product = _product(session)
     channel = _channel(session, product.id, ChannelType.BLOG)
     served_root = _deploy(product)
     before = (served_root / "index.html").read_text()
 
-    BlogAdapter().publish(_blog_item(session, product, channel), product, channel, None)
-
+    assert 'href="/blog/"' not in before
+    adapter = BlogAdapter()
+    first = _blog_item(session, product, channel)
+    url = adapter.publish(first, product, channel, None).external_url
+    index = served_root / "blog/index.html"
+    assert 'href="/blog/"' in (served_root / "index.html").read_text()
+    assert urlsplit(url).path in index.read_text()
+    second = _blog_item(session, product, channel, slug="next", title="Second")
+    other = adapter.publish(second, product, channel, None).external_url
+    adapter.delete(url, product, channel, None)
+    assert "My Post" not in index.read_text()
+    assert "Second" in index.read_text()
+    _deploy(product)
+    assert 'href="/blog/"' in (served_root / "index.html").read_text()
+    adapter.delete(other, product, channel, None)
     assert (served_root / "index.html").read_text() == before
+    assert "Second" not in index.read_text()
+
+
+def test_branded_blog_markdown(session, workspace):
+    product = _product(session, domain="example.com")
+    product.external_signup_url = "https://example.com/trial"
+    product.site_theme = {
+        "primary_color": "#1F3B3A",
+        "accent_color": "#C2410C",
+        "background_color": "#FFF7EA",
+        "text_color": "#1F3B3A",
+        "font_family": "Nunito Sans",
+    }
+    channel = _channel(session, product.id, ChannelType.BLOG)
+    root = _deploy(product)
+    style = (root / "site.css").read_text()
+    for setting in product.site_theme.values():
+        assert setting in style
+    assert (root / "nunito-sans.woff2").read_bytes().startswith(b"wOF2")
+    assert "OPEN FONT LICENSE" in (root / "OFL.txt").read_text()
+    changed = _content()
+    changed.font_family = "Verdana, sans-serif"
+    changed.accent_color = "#00FFFF"
+    site_mod.build_site(product, changed)
+    assert (root / "site.css").read_text() == style
+    item = _blog_item(session, product, channel, title="Read <this>")
+    item.body = (
+        "## A guide\n\nRead [more](https://example.com/read).\n\n- First\n- Second\n\n"
+        "<script>alert(1)</script>\n\n[bad](javascript:alert(1))\n\n"
+        "![pixel](https://example.com/pixel)"
+    )
+    item.meta_json = json.dumps({"slug": "guide", "meta_description": 'A "guide"'})
+    result = BlogAdapter().publish(item, product, channel, None)
+    page = _served_path(root, result.external_url, suffix=".html").read_text()
+    for expected in (
+        '<html lang="en">',
+        'name="viewport"',
+        'name="description"',
+        "Read &lt;this&gt;",
+        "A &#34;guide&#34;",
+        "<h2>A guide</h2>",
+        "<p>Read",
+        "<li>First</li>",
+        'href="https://example.com/read"',
+        'href="/"',
+        'href="https://example.com/trial"',
+        'href="/site.css"',
+    ):
+        assert expected in page
+    assert "<script>alert" not in page
+    assert 'href="javascript:' not in page
+    assert "<img" not in page
+    assert "Read &lt;this&gt;" in (root / "blog/index.html").read_text()
 
 
 # ---- podcast: episode audio + feed reachable ------------------------------------------------
