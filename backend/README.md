@@ -12,6 +12,8 @@ Before site setup, enter the product's HTTPS trial URL in the dashboard or set
 For example, use `https://example.com/trial`. The API immediately refuses lead capture
 and checkout for this product. Rebuild the static page after changing the address.
 An empty string or null restores the local flow, including its Stripe requirements.
+Finish edits and rebuild before entering QA. Signup settings are locked in QA,
+live and paused states.
 
 For external signup, a successful site deployment from `setup_ready` advances to
 `setup_done`. Run the smoke test and emit the launch checklist as usual. Test the

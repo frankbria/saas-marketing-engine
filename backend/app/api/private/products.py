@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator
 from sqlmodel import Session, select
 
 from app.db import get_session
-from app.models.product import MonetizationModel, Product
+from app.models.product import LifecycleState, MonetizationModel, Product
 from app.workspace import create_workspace, remove_workspace
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -130,12 +130,21 @@ def update_product(product_id: int, payload: ProductUpdate, session: SessionDep)
     if product is None:
         raise HTTPException(status_code=404, detail="product not found")
     prev_amount, prev_interval = product.price_amount_cents, product.price_interval
-    previous_signup = product.external_signup_url
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(product, field, value)
-    if previous_signup != product.external_signup_url:
+    changes = payload.model_dump(exclude_unset=True)
+    if (
+        changes.get("external_signup_url", product.external_signup_url)
+        != product.external_signup_url
+    ):
+        if product.lifecycle_state in (
+            LifecycleState.QA,
+            LifecycleState.LIVE,
+            LifecycleState.PAUSED,
+        ):
+            raise HTTPException(status_code=409, detail="signup URL is locked after setup")
         product.smoke_test_json = None
         product.launch_checklist_json = None
+    for field, value in changes.items():
+        setattr(product, field, value)
     # Keep the invariant "stripe_price_id is set ⟹ product is a priced cc_sub" (S2.3). Clear it only
     # on a *real* change: a different price (the old Stripe Price is stale — Prices are immutable, a
     # change means a new one) or the model moving off cc_sub (Checkout must not bill a now-trial/

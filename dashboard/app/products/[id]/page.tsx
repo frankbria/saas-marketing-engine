@@ -107,7 +107,13 @@ export default async function ProductDetailPage({
       </div>
       <h1 className="text-xl font-medium">{product.name}</h1>
 
-      <SignupSettings id={productId} url={product.external_signup_url} />
+      {["qa", "live", "paused"].includes(product.lifecycle_state) ? (
+        <p className="break-words text-sm text-muted-foreground">
+          Signup (locked after setup) — {product.external_signup_url ?? "Local checkout"}
+        </p>
+      ) : (
+        <SignupSettings id={productId} url={product.external_signup_url} />
+      )}
       <Funnel productId={productId} external={!!product.external_signup_url} />
 
       <ContentCalendar productId={productId} />

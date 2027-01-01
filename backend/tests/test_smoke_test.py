@@ -149,6 +149,30 @@ def test_external_signup_launch(ctx):
     assert _real_funnel_rows(engine) == (0, 0)
 
 
+@pytest.mark.parametrize("state", [LifecycleState.QA, LifecycleState.LIVE, LifecycleState.PAUSED])
+def test_signup_locked_after_setup(ctx, state):
+    app, engine = ctx
+    pid = _seed(engine, state=state, build=False)
+    path = f"/api/private/products/{pid}"
+    with TestClient(app) as client:
+        new_link = {"external_signup_url": "https://example.com/trial"}
+        assert client.patch(path, json=new_link).status_code == 409
+        assert client.get(path).json()["external_signup_url"] is None
+        assert client.patch(path, json={"external_signup_url": None}).status_code == 200
+
+
+def test_clear_signup_allows_local_rebuild(ctx):
+    app, engine = ctx
+    pid = _seed(engine, build=False)
+    path = f"/api/private/products/{pid}"
+    with TestClient(app) as client:
+        new_link = {"external_signup_url": "https://example.com/trial"}
+        assert client.patch(path, json=new_link).status_code == 200
+        assert client.patch(path, json={"external_signup_url": None}).status_code == 200
+        assert client.post(f"/api/private/setup/{pid}/site").status_code == 202
+        assert client.post(f"/api/private/setup/{pid}/stripe").status_code == 202
+
+
 def _state(engine, product_id: int) -> LifecycleState:
     with Session(engine) as s:
         return s.get(Product, product_id).lifecycle_state

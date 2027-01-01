@@ -252,6 +252,10 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
     if product is None:
         raise LookupError(f"product {job.product_id} not found")
 
+    setup_states = (LifecycleState.SETUP_READY, LifecycleState.SETUP_DONE)
+    if product.lifecycle_state not in setup_states:
+        raise RuntimeError("site build requires an approved product still in setup")
+
     # The brand kit is the site's grounding (S2.1 depends on S1.2). Without it there's nothing to be
     # on-brand for — surface rather than rendering a blank site.
     if not product.brand_json:
@@ -278,7 +282,12 @@ def build_product_site(job, session: Session, *, generate: GenerateFn = _real_ge
         remaining = budget - spent
 
     content, cost = generate(product, brand_kit, positioning, remaining)
+    # Setup can finish while the model is generating copy. Never replace a reviewed site.
+    session.refresh(product)
+    if product.lifecycle_state not in setup_states:
+        return cost
     site_dir = build_site(product, content)
+    product.smoke_test_json = None
     if product.marketing_domain:
         deploy_site(product, site_dir)
         # External signup has no payment setup job. Channel prep can still run in setup_done.

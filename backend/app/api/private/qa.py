@@ -233,13 +233,13 @@ def go_live(product_id: int, session: SessionDep) -> Product:
             )
 
     _check_gate()
+    if product.external_signup_url and not run_smoke_test(product).passed:
+        raise HTTPException(status_code=409, detail="external signup smoke test failed")
     # Re-read product + items and re-validate the full gate right before the write, so a `PATCH`
     # that flipped a blocking item (or a state change) between the first check and the commit is
     # caught rather than overrun.
     session.expire_all()
     _check_gate()
-    if product.external_signup_url and not run_smoke_test(product).passed:
-        raise HTTPException(status_code=409, detail="external signup smoke test failed")
     product.lifecycle_state = LifecycleState.LIVE
     product.updated_at = datetime.now(UTC)
     session.add(product)

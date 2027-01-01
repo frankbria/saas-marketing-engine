@@ -323,6 +323,15 @@ def test_deploy_rejects_non_hostname_domain(session, workspace, evil):
 # ---- handler: persistence-free, returns cost -----------------------------------------------
 
 
+def test_queued_rebuild_does_not_replace_site_after_qa(session, workspace):
+    product = _make_product(session, domain="example.com")
+    job = enqueue(session, "setup_site", product_id=product.id)
+    product.lifecycle_state = LifecycleState.QA
+    session.commit()
+    with pytest.raises(RuntimeError, match="setup"):
+        site_mod.build_product_site(job, session, generate=lambda *_: (_stub_content(), 9))
+
+
 def test_external_signup_deploy_unlocks_smoke(session, workspace):
     product = _make_product(session, domain="example.com")
     product.external_signup_url = "https://example.com/start"
