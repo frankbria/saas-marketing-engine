@@ -15,6 +15,9 @@ Real filesystem, no network: both adapters are owned-infra and need no credentia
 from __future__ import annotations
 
 import json
+import re
+import shutil
+import subprocess
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -308,6 +311,97 @@ def test_blog_navigation_tracks_published_articles(session, workspace):
     adapter.delete(other, product, channel, None)
     assert (served_root / "index.html").read_text() == before
     assert "Second" not in index.read_text()
+
+
+def test_blog_trims_only_a_matching_opening_title(session, workspace):
+    product = _product(session, domain="example.com")
+    channel = _channel(session, product.id, ChannelType.BLOG)
+    root = _deploy(product)
+    item = _blog_item(session, product, channel, title="My Post")
+    for body, expected in [
+        ("# My Post\n\nText", "<p>Text</p>"),
+        ("\n# My **Post**\n\nText", "<p>Text</p>"),
+        ("# Another title\n\nText", "<h2>Another title</h2>"),
+        ("Text\n\n# My Post", "<h2>My Post</h2>"),
+        ("## My Post", "<h2>My Post</h2>"),
+    ]:
+        item.body = body
+        url = BlogAdapter().publish(item, product, channel, None).external_url
+        page = _served_path(root, url, suffix=".html").read_text()
+        assert "<h1>My Post</h1>" in page and expected in page
+        if body.lstrip().startswith("# My"):
+            assert "<h2>" not in page
+        assert "<script" not in page and "Start free trial" not in page
+    assert "<script" not in (root / "blog/index.html").read_text()
+
+
+_COUNT_SCRIPT = """
+const calls = [];
+let click;
+global.document = {getElementById(id) {
+  if (id !== 'external-signup') throw Error(id);
+  return {addEventListener(type, fn) {if (type === 'click') click = fn;}};
+}};
+global.fetch = (url, opts) => {
+  calls.push([url, opts]);
+  return calls.length === 1 ? Promise.reject(Error("offline")) : new Promise(() => {});
+};
+eval(require('fs').readFileSync(0, 'utf8'));
+click({});
+console.log(JSON.stringify(calls));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="requires Node for the generated script")
+def test_blog_trial_counts_reach_the_correct_funnel_rows(session, workspace):
+    from fastapi.testclient import TestClient
+
+    from app.db import get_session
+    from app.main import create_app
+
+    product = _product(session, domain="example.com")
+    product.external_signup_url = "https://example.com/trial"
+    channel = _channel(session, product.id, ChannelType.BLOG)
+    root = _deploy(product)
+    pages = [(root / "blog/index.html", None)]
+    for slug in ("one", "two"):
+        item = _blog_item(session, product, channel, slug=slug, title=slug)
+        url = BlogAdapter().publish(item, product, channel, None).external_url
+        pages.append((_served_path(root, url, suffix=".html"), item.id))
+
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: session
+    with TestClient(app) as client:
+        for path, item_id in pages:
+            html = path.read_text()
+            assert 'href="https://example.com/trial"' in html
+            assert "cookie" not in html.lower() and "first_touch_token" not in html
+            script = re.search(r"<script>(.*?)</script>", html, re.S)
+            assert script
+            result = subprocess.run(
+                ["node", "-e", _COUNT_SCRIPT],
+                input=script[1],
+                text=True,
+                capture_output=True,
+                check=True,
+                timeout=10,
+            )
+            calls = json.loads(result.stdout)
+            assert len(calls) == 2
+            for (url, opts), action in zip(calls, ("visit", "click"), strict=True):
+                route = f"/api/funnel/{product.slug}/{action}"
+                assert url == f"https://api.example.com{route}"
+                assert opts["method"] == "POST" and opts["keepalive"]
+                assert opts["credentials"] == "omit" and opts["referrerPolicy"] == "no-referrer"
+                body = json.loads(opts["body"])
+                assert body["utm_source"] == "blog"
+                assert body.get("utm_content") == (f"sme-{item_id}" if item_id else None)
+                assert client.post(route, json=body).status_code == 201
+        rows = client.get(f"/api/private/metrics/{product.id}/funnel").json()["rows"]
+        assert {row["content_item_id"] for row in rows} == {i for _, i in pages}
+        for row in rows:
+            assert row["channel_id"] == channel.id
+            assert row["visits"] == row["clicks"] == 1
 
 
 def test_branded_blog_markdown(session, workspace):

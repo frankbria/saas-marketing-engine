@@ -21,6 +21,13 @@ link in a browser as well. Smoke verifies the configured destination in the arti
 without opening the external site. Visits and outbound clicks are best-effort counts.
 The product owns signup and payment records.
 
+On external trial sites, newly rendered articles and the article list send
+anonymous visit and trial-click counts. Each article uses its published
+`utm_content=sme-<item id>` for the dashboard funnel. The list uses the
+blog channel without an item ID. Neither reads the visitor's query string.
+Republish older articles to add tracking. Publishing or retracting an
+article also refreshes the list.
+
 ## Site theme and articles
 
 Set `site_theme` on the private product POST or PATCH before the site build.

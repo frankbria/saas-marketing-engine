@@ -49,17 +49,7 @@
         var v = params.get("utm_" + k); if (v) utm["utm_" + k] = v;
       });
       {% if external_signup_url %}
-      // Navigation never waits for analytics, even when the API is offline.
-      function count(path) {
-        fetch(API + "/api/funnel/" + SLUG + path, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(utm), keepalive: true, credentials: "omit"
-        }).catch(function () {});
-      }
-      document.getElementById("external-signup").addEventListener("click", function () {
-        count("/click");
-      });
-      count("/visit");
+      {% include "trial-counts.js.j2" %}
       {% else %}
       var token = getCookie("first_touch_token");
       if (!token) {

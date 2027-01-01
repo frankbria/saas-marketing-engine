@@ -30,8 +30,18 @@
     </article>
     {% endif %}
     {% if product.external_signup_url %}
-    <footer><a class="trial" href="{{ product.external_signup_url }}">Start free trial</a></footer>
+    <footer><a class="trial" id="external-signup" href="{{ product.external_signup_url }}">Start free trial</a></footer>
     {% endif %}
   </main>
+  {% if product.external_signup_url %}
+  <script>
+    (function () {
+      var API = {{ api_base_url | tojson }};
+      var SLUG = {{ product.slug | tojson }};
+      var utm = {{ attribution | tojson }};
+      {% include "trial-counts.js.j2" %}
+    })();
+  </script>
+  {% endif %}
 </body>
 </html>
