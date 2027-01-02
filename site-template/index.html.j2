@@ -31,6 +31,7 @@
       <!-- <StripeCheckout>: starts Checkout carrying client_reference_id (Stripe session is S2.3) -->
       <button id="checkout" type="button">Subscribe</button>
       <p id="email-error" role="alert" hidden></p>
+      <p id="checkout-error" role="alert" hidden></p>
       {% endif %}
       {% if product and product.pricing_url %}<a href="{{ product.pricing_url }}">See pricing</a>{% endif %}
     </div>
@@ -111,10 +112,32 @@
       });
 
       // --- <StripeCheckout>: redirect to Checkout with client_reference_id = first_touch_token ---
-      document.getElementById("checkout").addEventListener("click", function () {
+      var checkoutButton = document.getElementById("checkout");
+      var checkoutError = document.getElementById("checkout-error");
+      function resetCheckout() {
+        checkoutButton.textContent = "Subscribe";
+        checkoutButton.disabled = false;
+      }
+      // Back from Stripe can restore this page as it was left, with the button still disabled.
+      window.onpageshow = function (e) { if (e.persisted) resetCheckout(); };
+      checkoutButton.addEventListener("click", function () {
+        checkoutButton.disabled = true;
+        checkoutButton.textContent = "Starting checkout…";
+        checkoutError.hidden = true;
         post("/checkout", payload({ client_reference_id: token }))
-          .then(function (r) { return r.json(); })
-          .then(function (d) { if (d && d.url) location.href = d.url; });
+          .then(function (r) {
+            if (!r.ok) throw new Error("checkout failed: " + r.status);
+            return r.json();
+          })
+          .then(function (d) {
+            if (!d || !d.url) throw new Error("checkout returned no url");
+            location.href = d.url;
+          })
+          .catch(function () {
+            checkoutError.textContent = "We couldn't start checkout. Please try again in a moment.";
+            checkoutError.hidden = false;
+            resetCheckout();
+          });
       });
       {% endif %}
     })();

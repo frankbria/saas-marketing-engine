@@ -65,7 +65,7 @@ button, .trial, #external-signup {
 }
 .trial::after, #external-signup::after { content: " →"; margin-left: .5em; }
 #email-capture button { background: var({{ "--primary" if button_color else "--accent" }}); color: {{ readable(button_color or theme.accent_color, "#FFFFFF") }}; }
-#email-error { flex-basis: 100%; margin: 0; color: var(--link); }
+#email-error, #checkout-error { flex-basis: 100%; margin: 0; color: var(--link); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .reading { max-width: 42rem; margin: auto; padding: clamp(2.5rem, 7vw, 5rem) 0; }
 .eyebrow { color: var(--link); text-transform: uppercase; letter-spacing: .15em; font-size: .81rem; font-weight: 850; margin: 0 0 1rem; }
