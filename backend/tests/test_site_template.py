@@ -285,6 +285,94 @@ def test_signup_failure_shows_error_not_thanks_and_allows_retry(scenario, messag
     assert r["buttonDisabled"] is False  # visitor can try again
 
 
+# Same idea for the Subscribe button: click, click again while in flight, let it settle, and (on a
+# redirect) come back from Stripe to a page restored from the back/forward cache.
+_CHECKOUT_HARNESS = r"""
+const scenario = process.argv[process.argv.length - 1];
+const script = require("fs").readFileSync(0, "utf8");
+const make = (extra) => Object.assign({ listeners: {}, hidden: false, disabled: false,
+  textContent: "", addEventListener(t, fn) { this.listeners[t] = fn; } }, extra);
+const button = make({ textContent: "Subscribe" });
+const error = make({ hidden: true });
+const els = { "email-capture": make({ querySelector: () => make({}) }),
+  "email-error": make({}), checkout: button, "checkout-error": error };
+const json = (status, body) => Promise.resolve({ ok: status < 400, status,
+  json: () => Promise.resolve(body) });
+const respond = {
+  ok: () => json(200, { url: "https://checkout.stripe.com/c/1" }),
+  http: () => json(500, { url: "https://example.com/error-page" }),
+  no_url: () => json(200, {}),
+  null_body: () => json(200, null),
+  network: () => Promise.reject(new TypeError("Failed to fetch")),
+};
+let posts = 0;
+global.document = { cookie: "", getElementById: (id) => els[id] };
+global.window = {};
+global.location = { search: "", href: "" };
+global.fetch = (url) => {
+  if (!url.endsWith("/checkout")) return json(201, {});
+  posts += 1;
+  return respond[scenario]();
+};
+(0, eval)(script);
+const click = () => { if (!button.disabled) button.listeners.click(); }; // as a browser does
+const state = () => ({ disabled: button.disabled, label: button.textContent,
+  errorHidden: error.hidden, error: error.textContent, posts, href: location.href });
+click();
+click();
+const inFlight = state();
+setTimeout(() => {
+  const settled = state();
+  window.onpageshow({ persisted: true });
+  const restored = state();
+  click();
+  console.log(JSON.stringify({ inFlight, settled, restored, retry: state() }));
+}, 50);
+"""
+
+
+def _run_checkout(scenario):
+    html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")
+    script = re.search(r"<script>(.*?)</script>", html, re.S).group(1)
+    out = subprocess.run(
+        ["node", "-e", _CHECKOUT_HARNESS, scenario],
+        input=script,
+        capture_output=True,
+        encoding="utf-8",
+        timeout=30,
+        check=True,
+    )
+    return json.loads(out.stdout)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="requires node to run the page script")
+def test_checkout_locks_button_until_redirect():
+    r = _run_checkout("ok")
+    for state in (r["inFlight"], r["settled"]):  # stays locked while the browser navigates away
+        assert state["disabled"] is True
+        assert state["label"] == "Starting checkout…"
+        assert state["errorHidden"] is True
+        assert state["posts"] == 1  # the second click did not start a second session
+    assert r["settled"]["href"] == "https://checkout.stripe.com/c/1"
+    assert r["restored"]["disabled"] is False  # Back from Stripe: usable again
+    assert r["restored"]["label"] == "Subscribe"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="requires node to run the page script")
+@pytest.mark.parametrize("scenario", ["http", "no_url", "null_body", "network"])
+def test_checkout_failure_shows_error_and_allows_retry(scenario):
+    r = _run_checkout(scenario)
+    assert r["inFlight"]["disabled"] is True
+    assert r["settled"]["posts"] == 1
+    assert r["settled"]["href"] == ""  # not redirected
+    assert r["settled"]["errorHidden"] is False
+    assert "couldn't start checkout" in r["settled"]["error"]
+    assert r["settled"]["disabled"] is False
+    assert r["settled"]["label"] == "Subscribe"
+    assert r["retry"]["posts"] == 2
+    assert r["retry"]["errorHidden"] is True  # the old error clears while retrying
+
+
 # ---- build (static export) + deploy (nginx) ------------------------------------------------
 
 
