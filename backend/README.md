@@ -281,8 +281,10 @@ preserve the channel setting.
 3. `GET /api/private/content/{product_id}/pending` returns articles that passed both gates.
    Use the item's id and revision. The dashboard's Refresh articles button checks again.
 4. Optionally `PATCH /api/private/content/{product_id}/{item_id}` with
-   `{"revision":1,"title":"A new title","body":"Edited **Markdown**."}`.
-   The deterministic guard runs again. Use the returned revision for subsequent requests.
+   `{"revision":1,"meta_description":"A guide to planning your first chapter."}`.
+   Send one or more of `title`, `body` (Markdown) and `meta_description`. Omitted fields
+   keep their values. Blank edits are refused. The slug stays fixed. Saving rechecks the
+   content and increases the revision. Use the returned revision for preview and approval.
 5. `GET /api/private/content/{product_id}/{item_id}/preview?revision=2` returns JSON
    containing `html`. The dashboard uses a sandboxed frame, without tracking or writes
    to the public tree. Remote images and web fonts are blocked in preview.

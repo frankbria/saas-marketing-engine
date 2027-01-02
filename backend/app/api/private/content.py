@@ -6,10 +6,11 @@ the remote post where the API allows. Retract is only valid on a `published` ite
 a transient adapter failure surfaces as 503 so the operator retries rather than lose the live post.
 """
 
+import json
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
@@ -130,23 +131,35 @@ class Review(BaseModel):
 
 
 class ArticleEdit(Review):
-    title: str = Field(pattern=r"\S")
-    body: str = Field(pattern=r"\S")
+    title: str | None = None
+    body: str | None = None
+    meta_description: str | None = None
+
+    @field_validator("title", "body", "meta_description")
+    @classmethod
+    def _nonblank(cls, value: str | None) -> str:
+        if value is None or not value.strip():
+            raise ValueError("Article fields cannot be blank")
+        return value
+
+
+def _review_data(item: ContentItem) -> dict:
+    meta = json.loads(item.meta_json or "{}") or {}
+    return {**item.model_dump(), "meta_description": meta.get("meta_description")}
 
 
 @router.get("/{product_id}/pending")
-def pending_articles(product_id: int, session: SessionDep) -> list[ContentItem]:
+def pending_articles(product_id: int, session: SessionDep) -> list[dict]:
     _require_product(session, product_id)
-    return list(
-        session.exec(
-            select(ContentItem)
-            .where(
-                ContentItem.product_id == product_id,
-                ContentItem.status == ContentItemStatus.AWAITING_APPROVAL,
-            )
-            .order_by(ContentItem.id)
-        ).all()
+    items = session.exec(
+        select(ContentItem)
+        .where(
+            ContentItem.product_id == product_id,
+            ContentItem.status == ContentItemStatus.AWAITING_APPROVAL,
+        )
+        .order_by(ContentItem.id)
     )
+    return [_review_data(item) for item in items]
 
 
 def _draft(session: Session, product_id: int, item_id: int, revision: int):
@@ -181,21 +194,34 @@ def _save_review(session: Session, item: ContentItem, **changes) -> ContentItem:
 
 
 @router.patch("/{product_id}/{item_id}")
-def edit_article(
-    product_id: int, item_id: int, payload: ArticleEdit, session: SessionDep
-) -> ContentItem:
+def edit_article(product_id: int, item_id: int, payload: ArticleEdit, session: SessionDep) -> dict:
     product, channel, item = _draft(session, product_id, item_id, payload.revision)
     brief = session.exec(
         select(StrategyBrief).where(StrategyBrief.product_id == product_id)
     ).first()
     if not brief:
         raise HTTPException(409, "Missing strategy brief")
-    raw = thread_utm_links(payload.body, product, channel, item, strip_generated=True)
-    error = check_content(payload.title, raw, brief, product)
+    if not (payload.title or payload.body or payload.meta_description):
+        raise HTTPException(422, "Provide a title, body or search description")
+
+    changes = {}
+    if payload.title is not None:
+        changes["title"] = payload.title
+    if payload.body is not None:
+        changes["body"] = thread_utm_links(payload.body, product, channel, item)
+    meta = json.loads(item.meta_json or "{}") or {}
+    if payload.meta_description is not None:
+        meta["meta_description"] = payload.meta_description
+        changes["meta_json"] = json.dumps(meta)
+
+    raw = thread_utm_links(payload.body or item.body, product, channel, item, strip_generated=True)
+    error = check_content(payload.title or item.title, raw, brief, product)
+    if not error and meta.get("meta_description"):
+        error = check_content(None, meta["meta_description"], brief, product)
     if error:
         raise HTTPException(422, error)
-    body = thread_utm_links(payload.body, product, channel, item)
-    return _save_review(session, item, title=payload.title, body=body, revision=item.revision + 1)
+    saved = _save_review(session, item, revision=item.revision + 1, **changes)
+    return _review_data(saved)
 
 
 @router.get("/{product_id}/{item_id}/preview")

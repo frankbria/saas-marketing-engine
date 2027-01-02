@@ -447,6 +447,6 @@ export const triggerCrank = (productId: number, channelId?: number) =>
     { method: "POST" }
   )
 
-export type Draft = ContentItem & { revision: number }
+export type Draft = ContentItem & { revision: number; meta_description: string | null }
 export const pendingArticles = (id: number) =>
   apiFetch<Draft[]>(`/content/${id}/pending`)

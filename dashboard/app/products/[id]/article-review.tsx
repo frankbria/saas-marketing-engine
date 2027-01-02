@@ -74,11 +74,20 @@ export function ArticleReview({
 function Editor({ draft }: { draft: Draft }) {
   const router = useRouter()
   const [title, setTitle] = useState(draft.title ?? "")
+  const [description, setDescription] = useState(draft.meta_description ?? "")
   const [body, setBody] = useState(draft.body)
   const [html, setHtml] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const dirty = title !== (draft.title ?? "") || body !== draft.body
+  const changes = {
+    ...(title !== (draft.title ?? "") && { title }),
+    ...(description !== (draft.meta_description ?? "") && {
+      meta_description: description,
+    }),
+    ...(body !== draft.body && { body }),
+  }
+  const dirty = Object.keys(changes).length > 0
+  const blank = Object.values(changes).some((value) => !value.trim())
   const path = `/content/${draft.product_id}/${draft.id}`
   async function act(action: "save" | "approve" | "reject" | "preview") {
     if (
@@ -99,7 +108,7 @@ function Editor({ draft }: { draft: Draft }) {
         const save = action === "save"
         await apiFetch(save ? path : path + "/" + action, {
           method: save ? "PATCH" : "POST",
-          body: JSON.stringify(save ? { title, body, revision } : { revision }),
+          body: JSON.stringify(save ? { ...changes, revision } : { revision }),
         })
         router.refresh()
       }
@@ -111,7 +120,12 @@ function Editor({ draft }: { draft: Draft }) {
   }
   return (
     <details className="min-w-0 border-t pt-3">
-      <summary className="cursor-pointer font-medium">{draft.title}</summary>
+      <summary className="cursor-pointer font-medium">
+        {draft.title}
+        <span className="mt-1 block text-sm font-normal break-words text-muted-foreground">
+          Search description — {draft.meta_description || draft.title}
+        </span>
+      </summary>
       <fieldset disabled={busy} className="mt-4 grid min-w-0 gap-3 text-sm">
         <label>
           Title
@@ -120,6 +134,19 @@ function Editor({ draft }: { draft: Draft }) {
             value={title}
             onChange={(e) => {
               setTitle(e.target.value)
+              setHtml("")
+            }}
+          />
+        </label>
+        <label>
+          Search description
+          <textarea
+            rows={3}
+            className="mt-1 block w-full rounded border p-2"
+            value={description}
+            placeholder={title}
+            onChange={(e) => {
+              setDescription(e.target.value)
               setHtml("")
             }}
           />
@@ -136,8 +163,14 @@ function Editor({ draft }: { draft: Draft }) {
             }}
           />
         </label>
-        {dirty && (
-          <p>Save edits to run the safety check before preview or approval.</p>
+        {blank ? (
+          <p role="alert">Edited fields cannot be blank.</p>
+        ) : (
+          dirty && (
+            <p>
+              Save edits to run the safety check before preview or approval.
+            </p>
+          )
         )}
         {error && (
           <p role="alert" className="text-destructive">
@@ -145,7 +178,7 @@ function Editor({ draft }: { draft: Draft }) {
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <Button disabled={!dirty} onClick={() => act("save")}>
+          <Button disabled={!dirty || blank} onClick={() => act("save")}>
             Save edits
           </Button>
           <Button

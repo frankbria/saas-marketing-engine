@@ -510,3 +510,63 @@ def test_article_approval(session, tmp_path, monkeypatch, state):
     assert client.post(path + "/reject", json=version).status_code == 200
     assert client.post(path + "/approve", json=version).status_code == 409
     assert pace_content(session, tick) == publish_scheduled(session, tick) == []
+
+
+def test_held_search_description(session, tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
+    from fastapi.testclient import TestClient
+
+    from app.db import get_session
+    from app.main import create_app
+    from app.modules.crank.publish import pace_content, publish_scheduled
+
+    monkeypatch.setattr(settings, "workspace_root", str(tmp_path))
+    monkeypatch.setattr(settings, "guard_blocklist", ["forbidden"])
+    product = _product(session)
+    product.marketing_domain = "example.com"
+    _brief(session, product.id)
+    blog = _channel(session, product.id)
+    blog.require_approval = True
+    meta = {"slug": "fixed", "pillar": "automation", "meta_description": "Old description"}
+    item = ContentItem(
+        product_id=product.id,
+        channel_id=blog.id,
+        content_type="blog",
+        title="Title",
+        body="Body",
+        meta_json=json.dumps(meta),
+        status=ContentItemStatus.AWAITING_APPROVAL,
+        revision=1,
+    )
+    session.add(item)
+    session.commit()
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: session
+    client = TestClient(app)
+    queue = f"/api/private/content/{product.id}"
+    path = f"{queue}/{item.id}"
+    edit = {"revision": 1, "title": "Title", "body": "Body"}
+    for invalid in ("", "  ", None, "forbidden", "1000 readers"):
+        resp = client.patch(path, json={**edit, "meta_description": invalid})
+        assert resp.status_code == 422, resp.text
+    assert client.get(queue + "/pending").json()[0]["meta_description"] == "Old description"
+    description = 'Tips for "writers" & <editors>'
+    resp = client.patch(path, json={"revision": 1, "meta_description": description, "slug": "new"})
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["revision"] == 2
+    assert resp.json()["meta_description"] == description
+    assert client.post(path + "/approve", json={"revision": 1}).status_code == 409
+    saved = client.patch(path, json={**edit, "title": "New title", "revision": 2}).json()
+    assert json.loads(saved["meta_json"]) == {**meta, "meta_description": description}
+    assert client.get(queue + "/pending").json()[0]["meta_description"] == description
+    preview = client.get(path + "/preview?revision=3").json()["html"]
+    tag = '<meta name="description" content="Tips for &#34;writers&#34; &amp; &lt;editors&gt;">'
+    assert tag in preview
+    assert client.post(path + "/approve", json={"revision": 3}).status_code == 200
+    assert client.patch(path, json={"revision": 3, "meta_description": "Later"}).status_code == 409
+    now = datetime.now(UTC)
+    pace_content(session, now)
+    [published] = publish_scheduled(session, now)
+    assert published.external_url == f"https://example.com/blog/fixed-{item.id}"
+    assert tag in (tmp_path / product.slug / "site/blog" / f"fixed-{item.id}.html").read_text()
