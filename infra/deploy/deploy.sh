@@ -75,6 +75,11 @@ if ! grep -rFq --include='*.js' -- "\"${NEXT_PUBLIC_API_BASE_URL}\"" "$RELEASE/d
     exit 1
 fi
 
+if [[ -n "${SME_WORKSPACE_ROOT:-}" && -d "$SME_WORKSPACE_ROOT" ]]; then
+    say "update generated article list dividers"
+    run_as_sme bash "$RELEASE/infra/deploy/update-archive-divider.sh" "$SME_WORKSPACE_ROOT"
+fi
+
 say "symlink flip"
 # Atomic swap: `ln -sfn` to a temp name then `mv -T` replaces the symlink in one rename, so the
 # units never observe a missing `current` if this is interrupted.
