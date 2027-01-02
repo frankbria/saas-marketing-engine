@@ -183,3 +183,27 @@ def test_send_welcome_swallows_bad_header(monkeypatch):
     email_mod.send_welcome("lead@example.com", bad)  # must not raise
 
     assert _FakeSMTP.instances == []  # failed before opening a connection
+
+
+def test_company_postal_address(monkeypatch, tmp_path):
+    from app.config import Settings
+
+    monkeypatch.delenv("SME_COMPANY_POSTAL_ADDRESS", raising=False)
+    env = tmp_path / "sme.env"
+    env.write_text(r"SME_COMPANY_POSTAL_ADDRESS='Sample Co\n1 Example Way\n#42\nExample City'")
+    address = Settings(_env_file=env).company_postal_address
+    assert address == "Sample Co\n1 Example Way\n#42\nExample City"
+    monkeypatch.setattr(email_mod.settings, "company_postal_address", address)
+    monkeypatch.setattr(email_mod.settings, "smtp_host", "smtp.example.com")
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", _FakeSMTP)
+    email_mod.send_welcome("lead@example.com", _product())
+    assert _FakeSMTP.instances[-1].sent.get_content().endswith("\n\n" + address + "\n")
+    email_mod.send_alert_email("ops@example.com", "test", "sample alert")
+    email_mod.send_digest("ops@example.com", _product(), {"channels": []}, [])
+    assert len(_FakeSMTP.instances) == 3
+    for smtp in _FakeSMTP.instances[1:]:
+        assert address not in smtp.sent.get_content()
+    monkeypatch.setattr(email_mod.settings, "company_postal_address", "")
+    assert email_mod._body(_product()).endswith("— The team\n")
+    monkeypatch.setenv("SME_COMPANY_POSTAL_ADDRESS", r"  \n  ")
+    assert Settings().company_postal_address == ""
