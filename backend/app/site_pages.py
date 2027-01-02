@@ -18,6 +18,7 @@ from app.workspace import workspace_path
 
 TEMPLATES = Path(__file__).resolve().parents[2] / "site-template"
 templates = Environment(loader=FileSystemLoader(str(TEMPLATES)), autoescape=True)
+templates.globals["postal_address"] = lambda: settings.company_postal_address
 BLOG_MARKER = "<!-- published-articles -->"
 BLOG_LINK = '<a class="articles" href="/blog/">Read articles →</a>'
 POST_SLUG = re.compile(r"[a-z0-9-]+-[0-9]+")

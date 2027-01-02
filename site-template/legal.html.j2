@@ -1,6 +1,8 @@
-{% if product and (product.terms_url or product.privacy_url) %}
+{% set address = postal_address() %}
+{% if address or (product and (product.terms_url or product.privacy_url)) %}
 <footer class="legal">
-  {% if product.terms_url %}<a href="{{ product.terms_url }}">Terms</a>{% endif %}
-  {% if product.privacy_url %}<a href="{{ product.privacy_url }}">Privacy</a>{% endif %}
+  {% if product and product.terms_url %}<a href="{{ product.terms_url }}">Terms</a>{% endif %}
+  {% if product and product.privacy_url %}<a href="{{ product.privacy_url }}">Privacy</a>{% endif %}
+  {% if address %}<address>{% for line in address.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</address>{% endif %}
 </footer>
 {% endif %}

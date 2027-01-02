@@ -526,10 +526,12 @@ def test_worker_saves_copy_and_rebuilds_for_free(session, workspace, monkeypatch
             "button_color": "#C2410C",
         }
         assert client.patch(path, json=patch).status_code == 200
+        monkeypatch.setattr(settings, "company_postal_address", "Sample Company")
         rebuild = f"/api/private/setup/{product.id}/site"
         assert client.post(rebuild).status_code == 202
         run_due_jobs(session)
         updated = (root / "index.html").read_text()
+        assert "<address>Sample Company</address>" in updated
         assert "A &lt;script&gt; &amp; B" in updated and len(calls) == 1
         assert 'name="description" content="A &#34;quote&#34;"' in updated
         assert 'href="https://example.com/pricing"' in updated and "No card needed" in updated

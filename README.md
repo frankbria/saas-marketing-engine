@@ -106,6 +106,22 @@ Tests that call paid APIs (Anthropic, Stripe) skip when the corresponding API ke
 unset. To run the app against real services, copy `backend/.env.example` to `backend/.env` and
 fill in the settings you need.
 
+## Company postal address
+
+Set `SME_COMPANY_POSTAL_ADDRESS` once for the whole installation in the systemd
+environment file (see `infra/deploy/sme.env.example`) or locally in `backend/.env`.
+Use one line with single quotes and literal `\n` separators so suite numbers
+starting with `#` stay in the address. For example,
+
+```dotenv
+SME_COMPANY_POSTAL_ADDRESS='Sample Co\n1 Example Way\n#42\nExample City, ZZ 00000\nUnited States'
+```
+
+Leave it empty to omit the address. Restart the backend after editing the file.
+New welcome emails and article previews pick it up immediately after restart.
+Rebuild each landing page to refresh its footer and the article list. Saved copy
+is reused without a model call. Republish earlier static articles to update their footers.
+
 ## CI
 
 `ci.yml` runs tests on pull requests and pushes to `main`. Nothing deploys or publishes on merge. The GLM

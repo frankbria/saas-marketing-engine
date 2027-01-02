@@ -30,7 +30,10 @@ def _mask(email: str) -> str:
 
 
 def _body(product: Product) -> str:
-    return f"Thanks for your interest in {product.name}!\n\nWe'll be in touch shortly. — The team\n"
+    body = f"Thanks for your interest in {product.name}!\n\nWe'll be in touch shortly. — The team\n"
+    if settings.company_postal_address:
+        body += f"\n{settings.company_postal_address}\n"
+    return body
 
 
 def _smtp_send(msg: EmailMessage) -> None:

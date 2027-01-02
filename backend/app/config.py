@@ -192,6 +192,14 @@ class Settings(BaseSettings):
     api_port: int = 8020
     dashboard_port: int = 3020
 
+    company_postal_address: str = ""
+
+    @field_validator("company_postal_address")
+    @classmethod
+    def _postal_lines(cls, value: str) -> str:
+        # Single-quoted EnvironmentFile values preserve literal backslashes and '#'.
+        return value.replace(r"\n", "\n").strip()
+
     # S2.4 welcome email. Outbound SMTP (or any free ESP that speaks SMTP). `smtp_host` unset ⇒
     # email is disabled (capture still works; the send is skipped + logged). `smtp_password` is a
     # SecretStr so it never leaks via repr. ponytail: single send, no drip/queue/retry.

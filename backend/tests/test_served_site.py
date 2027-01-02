@@ -404,6 +404,29 @@ def test_blog_trial_counts_reach_the_correct_funnel_rows(session, workspace):
             assert row["visits"] == row["clicks"] == 1
 
 
+def test_postal_footer_without_legal_links(session, workspace, monkeypatch):
+    from app.channels.blog import render_article
+
+    product = _product(session, domain="example.com")
+    channel = _channel(session, product.id, ChannelType.BLOG)
+    monkeypatch.setattr(settings, "company_postal_address", "")
+    root = _deploy(product)
+    assert '<footer class="legal">' not in (root / "index.html").read_text()
+    monkeypatch.setattr(settings, "company_postal_address", "A & B\n<Office>\n#42")
+    _deploy(product)
+    item = _blog_item(session, product, channel)
+    preview = render_article(item, product, channel, root, preview=True)
+    result = BlogAdapter().publish(item, product, channel, None)
+    article = _served_path(root, result.external_url, suffix=".html")
+    for html in (
+        preview,
+        article.read_text(),
+        (root / "index.html").read_text(),
+        (root / "blog/index.html").read_text(),
+    ):
+        assert "<address>A &amp; B<br>&lt;Office&gt;<br>#42</address>" in html
+
+
 def test_public_page_details(session, workspace):
     import base64
 
