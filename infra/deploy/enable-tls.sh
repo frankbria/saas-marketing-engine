@@ -2,7 +2,7 @@
 # Issue and wire a TLS certificate for one product's marketing_domain (S0.5, #80). Run as root
 # ON THE VPS, after the domain's DNS A record points here and `setup_site` has generated its vhost:
 #
-#   infra/deploy/enable-tls.sh acme.example
+#   infra/deploy/enable-tls.sh example.com
 #
 # Idempotent: re-running with a live certificate re-writes the snippet and reloads, but does not
 # ask Let's Encrypt for a new cert (their rate limits are per-domain-per-week and unforgiving).
@@ -11,6 +11,11 @@ set -euo pipefail
 DOMAIN="${1:-}"
 [ -n "$DOMAIN" ] || { echo "usage: enable-tls.sh <domain>" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || { echo "enable-tls: must run as root" >&2; exit 1; }
+
+[[ "$DOMAIN" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || {
+    echo "enable-tls: expected a DNS hostname" >&2
+    exit 1
+}
 
 ACME_WEBROOT=/var/www/acme
 TLS_SNIPPET_DIR="/etc/nginx/snippets/sme-tls/$DOMAIN"
@@ -24,7 +29,7 @@ say "preflight"
 # The vhost must already exist, because certbot validates over HTTP against it — and that vhost is
 # what carries the ACME include. Issuing before `setup_site` has run would fail with a timeout and
 # burn a rate-limit slot.
-VHOST="${SME_NGINX_SITES_ROOT:-/etc/nginx/sites-enabled}/$DOMAIN.conf"
+VHOST="${SME_NGINX_SITES_ROOT:-/etc/nginx/sme-sites}/$DOMAIN.conf"
 [ -f "$VHOST" ] || { echo "enable-tls: $VHOST not found — run setup_site for this product first" >&2; exit 1; }
 grep -q 'sme-acme.conf' "$VHOST" || {
     echo "enable-tls: $VHOST does not include sme-acme.conf." >&2
@@ -53,6 +58,32 @@ rm -f "$ACME_WEBROOT/.well-known/acme-challenge/$PROBE"
 }
 echo "challenge path serves correctly"
 
+# Direct A records only. Walk up to the closest enclosing zone for subdomains.
+check_dns() {
+    local zone=$DOMAIN reply servers ns addresses local_ips addr
+    local -a lookup=(dig +time=4 +tries=1 +noall +comments +answer)
+    local_ips=${SME_TLS_IPV4:-$(ip -o -4 addr show scope global | awk '{split($4,a,"/"); print a[1]}')} || return 1
+    while [[ "$zone" == *.* ]]; do
+        reply=$("${lookup[@]}" "$zone." NS) || return 1
+        grep -q 'status: NOERROR,' <<< "$reply" || return 1
+        servers=$(awk -v owner="$zone." 'tolower($1)==tolower(owner) && $4=="NS" {print $5}' <<< "$reply")
+        [[ -z "$servers" ]] || break
+        zone=${zone#*.}
+    done
+    [[ -n "$servers" && -n "$local_ips" ]] || return 1
+    while IFS= read -r ns; do
+        echo "checking DNS for $DOMAIN at $ns"
+        reply=$("${lookup[@]}" +norecurse "@$ns" "$DOMAIN." A) || return 1
+        grep -q 'status: NOERROR,' <<< "$reply" || return 1
+        grep -Eq '^;; flags: [^;]*\baa\b' <<< "$reply" || return 1
+        addresses=$(awk -v owner="$DOMAIN." 'tolower($1)==tolower(owner) && $4=="A" {print $5}' <<< "$reply")
+        [[ -n "$addresses" ]] || return 1
+        while IFS= read -r addr; do
+            grep -Fxq "$addr" <<< "$local_ips" || return 1
+        done <<< "$addresses"
+    done <<< "$servers"
+}
+
 say "certificate"
 if [ -d "$LIVE_DIR" ] && openssl x509 -checkend 2592000 -noout -in "$LIVE_DIR/fullchain.pem" >/dev/null 2>&1; then
     echo "live certificate for $DOMAIN is valid for >30 more days — not reissuing"
@@ -60,12 +91,22 @@ else
     # --webroot, not --nginx: the nginx plugin edits the vhost in place, and `deploy_site`
     # regenerates that file on every setup_site run, so the plugin's edits would be silently
     # erased and the site would fall back to HTTP with a valid cert nobody serves.
+    check_dns || {
+        echo "enable-tls: DNS not confirmed on every authoritative server for $DOMAIN; refusing certbot" >&2
+        exit 1
+    }
     certbot certonly --webroot -w "$ACME_WEBROOT" -d "$DOMAIN" \
         --non-interactive --agree-tos --keep-until-expiring \
         --deploy-hook /usr/local/sbin/sme-nginx-reload
 fi
 
 say "tls snippet"
+for file in "$TLS_SNIPPET_DIR"/{tls,redirect}.conf; do
+    if [[ -L "$file" ]]; then
+        echo "enable-tls: refusing to overwrite symlink $file" >&2
+        exit 1
+    fi
+done
 # Written OUTSIDE the generated vhost, into a directory the vhost pulls in with a WILDCARD
 # include. Wildcards are what make this survive regeneration: `include .../*.conf` is legal when
 # it matches nothing (so a domain without TLS still loads), and the generated vhost never has to
@@ -82,6 +123,17 @@ include /etc/letsencrypt/options-ssl-nginx.conf;
 ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
 EOF
 chmod 644 "$TLS_SNIPPET_DIR/tls.conf"
+
+# Server-level rewrite runs before location selection, including the ACME ^~ location.
+# Reuse the existing snippet name so an earlier manual redirect isn't loaded twice.
+cat > "$TLS_SNIPPET_DIR/redirect.conf" <<'EOF'
+set $sme_redirect $scheme;
+if ($remote_addr = 127.0.0.1) { set $sme_redirect off; }
+if ($remote_addr = ::1) { set $sme_redirect off; }
+if ($uri ~ "^/\\.well-known/acme-challenge/") { set $sme_redirect off; }
+if ($sme_redirect = http) { return 301 https://$host$request_uri; }
+EOF
+chmod 644 "$TLS_SNIPPET_DIR/redirect.conf"
 
 say "reload"
 /usr/local/sbin/sme-nginx-reload
