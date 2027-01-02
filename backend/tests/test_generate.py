@@ -434,6 +434,10 @@ def test_article_approval(session, tmp_path, monkeypatch, state):
     app = create_app()
     app.dependency_overrides[get_session] = lambda: session
     client = TestClient(app)
+    session.add(
+        ContentItem(id=999, product_id=999, channel_id=999, content_type="blog", body="Older")
+    )
+    session.commit()
     setting = f"/api/private/channels/{p.id}/{blog.id}/approval"
     crank = f"/api/private/crank/{p.id}?channel_id={blog.id}"
     queue = f"/api/private/content/{p.id}"
@@ -461,8 +465,16 @@ def test_article_approval(session, tmp_path, monkeypatch, state):
     edit = {"revision": draft["revision"], "title": "Edited", "body": "forbidden"}
     assert client.patch(path, json=edit).status_code == 422
     edit["body"] = "Read [this](https://example.com/start)"
+    response = client.patch(path, json=edit)
+    assert response.status_code == 200, response.text
+    saved = response.json()
+    assert "utm_content=sme-1000" in saved["body"]
+    edit.update(revision=saved["revision"], body=saved["body"] + " again")
+    assert (
+        client.patch(path, json={**edit, "body": edit["body"] + " 1000 readers"}).status_code == 422
+    )
     saved = client.patch(path, json=edit).json()
-    assert "utm_content=" in saved["body"]
+    assert saved["body"] == edit["body"]
     assert client.post(path + "/approve", json={"revision": draft["revision"]}).status_code == 409
     version = {"revision": saved["revision"]}
     preview = client.get(path + "/preview", params=version).json()["html"]

@@ -190,10 +190,11 @@ def edit_article(
     ).first()
     if not brief:
         raise HTTPException(409, "Missing strategy brief")
-    body = thread_utm_links(payload.body, product, channel, item)
-    error = check_content(payload.title, body, brief, product)
+    raw = thread_utm_links(payload.body, product, channel, item, strip_generated=True)
+    error = check_content(payload.title, raw, brief, product)
     if error:
         raise HTTPException(422, error)
+    body = thread_utm_links(payload.body, product, channel, item)
     return _save_review(session, item, title=payload.title, body=body, revision=item.revision + 1)
 
 
