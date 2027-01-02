@@ -88,6 +88,7 @@ export interface Channel {
   account_ref: string | null
   connect_state: ConnectState
   daily_cap: number | null
+  require_approval: boolean
   paused: boolean
   profile_json: string | null
   created_at: string
@@ -128,6 +129,9 @@ export interface QaChecklistItem {
 // Mirrors app/models/content_item.py::ContentItemStatus — kept in step by test_dashboard_types.py.
 export type ContentItemStatus =
   | "generated"
+  | "awaiting_approval"
+  | "approved"
+  | "rejected"
   | "critic_passed"
   | "critic_failed"
   | "guard_failed"
@@ -434,7 +438,7 @@ export const getContentCalendar = (productId: number) =>
   apiFetch<CalendarItem[]>(`/content/${productId}/calendar`, { method: "GET" })
 
 // S4.1.1 (#82): operator-triggered crank. 202 + job id, mirroring the other trigger routes.
-// 409s unless the product is `live`, if a crank is already in flight, or if there is nothing
+// 409s outside live or held prelaunch blog generation, if a crank is already in flight, or if there is nothing
 // eligible to fan out to. `channelId` narrows the run to a single channel — useful for
 // validating one connection without spending tokens on all of them.
 export const triggerCrank = (productId: number, channelId?: number) =>
@@ -442,3 +446,7 @@ export const triggerCrank = (productId: number, channelId?: number) =>
     `/crank/${productId}${channelId === undefined ? "" : `?channel_id=${channelId}`}`,
     { method: "POST" }
   )
+
+export type Draft = ContentItem & { revision: number }
+export const pendingArticles = (id: number) =>
+  apiFetch<Draft[]>(`/content/${id}/pending`)

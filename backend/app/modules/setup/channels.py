@@ -228,6 +228,8 @@ def setup_product_channels(job, session: Session, *, generate: GenerateFn = _rea
             "warmup_note": _warmup_note(ctype),
         }
         chan = _upsert_channel(session, product.id, ctype, folded)
+        if ctype == ChannelType.BLOG and job.require_approval:
+            chan.require_approval = True
         channel_ids[ctype] = chan.id
 
     # Emit the ordered human checklist: per-channel account/OAuth/ToS, then product-wide DNS/email.

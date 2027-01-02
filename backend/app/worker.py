@@ -47,9 +47,16 @@ def enqueue(
     *,
     channel_id: int | None = None,
     content_type: str | None = None,
+    require_approval: bool = False,
 ) -> JobRun:
     """Insert a queued job_run and return it."""
-    job = JobRun(kind=kind, product_id=product_id, channel_id=channel_id, content_type=content_type)
+    job = JobRun(
+        kind=kind,
+        require_approval=require_approval,
+        product_id=product_id,
+        channel_id=channel_id,
+        content_type=content_type,
+    )
     session.add(job)
     session.commit()
     session.refresh(job)

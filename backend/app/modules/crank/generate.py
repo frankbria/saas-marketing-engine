@@ -51,8 +51,9 @@ from app.ai.client import (
 )
 from app.ai.pricing import cost_cents
 from app.config import settings
-from app.models import ContentItem, Product, StrategyBrief
+from app.models import Channel, ContentItem, Product, StrategyBrief
 from app.models.content_item import _TERMINAL_FAILURE, ContentItemStatus
+from app.modules.crank.approval import hold_article
 from app.modules.crank.crank import ContentType
 from app.modules.crank.guard import check_content
 from app.modules.strategy.brief import month_to_date_cost_cents
@@ -307,21 +308,25 @@ def run_generate(
 
     # final_gen/final_verdict are always set here: the only path that runs no attempt raises above.
     assert final_gen is not None and final_verdict is not None
-    session.add(
-        ContentItem(
-            product_id=product.id,
-            channel_id=job.channel_id,
-            content_type=job.content_type,
-            status=status,
-            title=final_gen.title,
-            body=final_gen.body,
-            meta_json=json.dumps(final_gen.meta),
-            critic_score=final_verdict.score,
-            critic_notes=final_verdict.notes,
-            error=guard_error,
-            spot_check=spot_check,
-        )
+    item = ContentItem(
+        product_id=product.id,
+        channel_id=job.channel_id,
+        content_type=job.content_type,
+        status=status,
+        title=final_gen.title,
+        body=final_gen.body,
+        meta_json=json.dumps(final_gen.meta),
+        critic_score=final_verdict.score,
+        critic_notes=final_verdict.notes,
+        error=guard_error,
+        spot_check=spot_check,
     )
+    session.add(item)
+    if status == ContentItemStatus.CRITIC_PASSED and job.content_type == ContentType.BLOG:
+        session.flush()
+        channel = session.get(Channel, job.channel_id, populate_existing=True)
+        if channel and (job.require_approval or channel.require_approval):
+            hold_article(item, product, channel)
     # No commit here: the worker commits the content item atomically with the job's DONE status +
     # token_cost_cents (committing early would let a crash requeue the job and double-spend).
     return total_cost

@@ -400,3 +400,113 @@ def test_integration_real_social_and_blog(session):
     assert items["social"].body
     assert json.loads(items["blog"].meta_json)["pillar"]
     assert blog_cost > 0 and social_cost > 0
+
+
+@pytest.mark.parametrize(
+    "state",
+    [LifecycleState.SETUP_READY, LifecycleState.SETUP_DONE, LifecycleState.QA, LifecycleState.LIVE],
+)
+def test_article_approval(session, tmp_path, monkeypatch, state):
+    from datetime import UTC, datetime, timedelta
+
+    from fastapi.testclient import TestClient
+
+    from app.db import get_session
+    from app.main import create_app
+    from app.modules.crank.publish import pace_content, publish_scheduled
+    from app.modules.heartbeat import build_digest
+
+    monkeypatch.setattr(settings, "workspace_root", str(tmp_path))
+    monkeypatch.setattr(settings, "guard_blocklist", ["forbidden"])
+    monkeypatch.setattr(
+        gen_mod,
+        "_GENERATE",
+        lambda *args: (Generated(title="Draft", body="Text", meta={"slug": "draft"}), 2),
+    )
+    monkeypatch.setattr(gen_mod, "_CRITIQUE", _pass_critique)
+    p = _product(session)
+    p.lifecycle_state = state
+    p.marketing_domain = "example.com"
+    p.external_signup_url = "https://example.com/trial"
+    _brief(session, p.id)
+    blog = _channel(session, p.id)
+    _channel(session, p.id, ChannelType.REDDIT)
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: session
+    client = TestClient(app)
+    session.add(
+        ContentItem(id=999, product_id=999, channel_id=999, content_type="blog", body="Older")
+    )
+    session.commit()
+    setting = f"/api/private/channels/{p.id}/{blog.id}/approval"
+    crank = f"/api/private/crank/{p.id}?channel_id={blog.id}"
+    queue = f"/api/private/content/{p.id}"
+    if state != LifecycleState.LIVE:
+        assert client.post(crank).status_code == 409
+    assert client.patch(setting, json={"require_approval": True}).status_code == 200
+    assert client.post(crank).status_code == 202
+    run_due_jobs(session)
+    run_due_jobs(session)
+    drafts = client.get(queue + "/pending").json()
+    assert len(drafts) == 1
+    draft = drafts[0]
+    path = f"{queue}/{draft['id']}"
+    assert draft["status"] == "awaiting_approval"
+    now = datetime.now(UTC)
+    assert build_digest(session, p, now)["channels"][0]["awaiting_approval"] == 1
+    assert client.patch(setting, json={"require_approval": False}).status_code == 200
+    root = tmp_path / p.slug / "site"
+    for day in range(4):
+        with Session(session.get_bind()) as fresh:
+            tick = now + timedelta(days=day)
+            assert pace_content(fresh, tick) == []
+            assert publish_scheduled(fresh, tick) == []
+            assert fresh.get(ContentItem, draft["id"]).scheduled_for is None
+    edit = {"revision": draft["revision"], "title": "Edited", "body": "forbidden"}
+    assert client.patch(path, json=edit).status_code == 422
+    edit["body"] = "Read [this](https://example.com/start)"
+    response = client.patch(path, json=edit)
+    assert response.status_code == 200, response.text
+    saved = response.json()
+    assert "utm_content=sme-1000" in saved["body"]
+    edit.update(revision=saved["revision"], body=saved["body"] + " again")
+    assert (
+        client.patch(path, json={**edit, "body": edit["body"] + " 1000 readers"}).status_code == 422
+    )
+    saved = client.patch(path, json=edit).json()
+    assert saved["body"] == edit["body"]
+    assert client.post(path + "/approve", json={"revision": draft["revision"]}).status_code == 409
+    version = {"revision": saved["revision"]}
+    preview = client.get(path + "/preview", params=version).json()["html"]
+    assert "<h1>Edited</h1>" in preview and "<script>" not in preview
+    assert not root.exists()
+    assert client.post(path + "/approve", json=version).status_code == 200
+    assert client.patch(path, json={**edit, **version}).status_code == 409
+    if state != LifecycleState.LIVE:
+        assert pace_content(session, now) == []
+        assert publish_scheduled(session, now) == []
+        p.lifecycle_state = LifecycleState.LIVE
+        session.commit()
+    assert len(pace_content(session, now)) == 1
+    p.lifecycle_state = LifecycleState.PAUSED
+    session.commit()
+    assert publish_scheduled(session, now) == []
+    p.lifecycle_state = LifecycleState.LIVE
+    session.commit()
+    published = publish_scheduled(session, now)
+    assert len(published) == 1 and published[0].body == saved["body"]
+    page = (root / "blog" / f"draft-{draft['id']}.html").read_text()
+    assert (
+        page.split("<article>")[1].split("</article>")[0]
+        == preview.split("<article>")[1].split("</article>")[0]
+    )
+    assert client.patch(setting, json={"require_approval": True}).status_code == 200
+    assert client.post(crank).status_code == 202
+    run_due_jobs(session)
+    run_due_jobs(session)
+    second = client.get(queue + "/pending").json()[0]
+    path = f"{queue}/{second['id']}"
+    version = {"revision": second["revision"]}
+    assert client.post(path + "/reject", json=version).status_code == 200
+    assert client.post(path + "/approve", json=version).status_code == 409
+    assert pace_content(session, tick) == publish_scheduled(session, tick) == []

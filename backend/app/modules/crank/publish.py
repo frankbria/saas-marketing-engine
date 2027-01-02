@@ -25,10 +25,11 @@ from datetime import UTC, datetime, timedelta
 from sqlmodel import Session, col, select
 
 from app.channels.base import AuthFailure, Retryable, get_adapter
-from app.models import Channel, ContentItem, MetricEvent, MetricStage, Product
+from app.models import Channel, ContentItem, LifecycleState, MetricEvent, MetricStage, Product
 from app.models.channel import ConnectState
 from app.models.content_item import ContentItemStatus
 from app.modules.alerts import raise_alert
+from app.modules.crank.approval import hold_article
 from app.modules.crank.crank import _cadence_seconds  # reuse the crank's cadence-window clamp
 from app.modules.crank.oauth_refresh import (
     RefreshUnavailable,
@@ -91,7 +92,9 @@ def pace_content(session: Session, now: datetime) -> list[ContentItem]:
             select(ContentItem)
             .where(
                 ContentItem.channel_id == channel.id,
-                ContentItem.status == ContentItemStatus.CRITIC_PASSED,
+                col(ContentItem.status).in_(
+                    [ContentItemStatus.CRITIC_PASSED, ContentItemStatus.APPROVED]
+                ),
             )
             .order_by(col(ContentItem.created_at), col(ContentItem.id))
         ).all()
@@ -99,6 +102,20 @@ def pace_content(session: Session, now: datetime) -> list[ContentItem]:
         if not items or product is None:
             continue
 
+        for item in items:
+            if channel.require_approval and item.status == ContentItemStatus.CRITIC_PASSED:
+                hold_article(item, product, channel)
+        items = [
+            item
+            for item in items
+            if item.status == ContentItemStatus.CRITIC_PASSED
+            or (
+                item.status == ContentItemStatus.APPROVED
+                and product.lifecycle_state == LifecycleState.LIVE
+            )
+        ]
+        if not items:
+            continue
         window = _cadence_seconds(product)
         spacing = timedelta(seconds=_spacing_seconds(window, channel.daily_cap, len(items)))
 
@@ -199,6 +216,13 @@ def publish_scheduled(
             session.commit()
             continue
 
+        if channel.require_approval and not item.revision:
+            hold_article(item, product, channel)
+            session.commit()
+            continue
+        if item.revision and product.lifecycle_state != LifecycleState.LIVE:
+            continue
+
         try:
             adapter = adapter_for(channel.type)
             # Proactive OAuth refresh (S4.8): if this channel's token is within the refresh buffer
@@ -217,7 +241,8 @@ def publish_scheduled(
             # Thread this item's UTM params onto any marketing-domain link in the body (S6.1) so
             # the published artifact and the stored body match, and a reader who clicks through is
             # attributable all the way to the funnel capture.
-            item.body = thread_utm_links(item.body, product, channel, item)
+            if not item.revision:  # reviewed links were finalized before approval
+                item.body = thread_utm_links(item.body, product, channel, item)
             result = adapter.publish(item, product, channel, creds)
         except Retryable:
             # Transient — leave `scheduled`, retry next tick. Nothing was committed for this item.

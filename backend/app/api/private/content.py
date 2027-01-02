@@ -6,18 +6,23 @@ the remote post where the API allows. Retract is only valid on a `published` ite
 a transient adapter failure surfaces as 503 so the operator retries rather than lose the live post.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func
+from pydantic import BaseModel, Field
+from sqlalchemy import func, update
 from sqlmodel import Session, col, select
 
 from app.channels.base import Retryable
+from app.channels.blog import render_article
 from app.db import get_session
-from app.models import ContentItem, Product
+from app.models import Channel, ContentItem, Product, StrategyBrief
 from app.models.content_item import ContentItemStatus
+from app.modules.crank.guard import check_content
 from app.modules.crank.retract import retract_item
 from app.modules.metrics.funnel import metrics_by_content_item, zero_metrics
+from app.modules.metrics.utm import thread_utm_links
+from app.workspace import workspace_path
 
 router = APIRouter(prefix="/content", tags=["content"])
 
@@ -118,3 +123,96 @@ def retract_content(product_id: int, item_id: int, session: SessionDep) -> Conte
     except LookupError as exc:
         # Orphaned channel/product row (no FKs in v1) — a clean 409 beats an opaque 500.
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+class Review(BaseModel):
+    revision: int = Field(ge=1)
+
+
+class ArticleEdit(Review):
+    title: str = Field(pattern=r"\S")
+    body: str = Field(pattern=r"\S")
+
+
+@router.get("/{product_id}/pending")
+def pending_articles(product_id: int, session: SessionDep) -> list[ContentItem]:
+    _require_product(session, product_id)
+    return list(
+        session.exec(
+            select(ContentItem)
+            .where(
+                ContentItem.product_id == product_id,
+                ContentItem.status == ContentItemStatus.AWAITING_APPROVAL,
+            )
+            .order_by(ContentItem.id)
+        ).all()
+    )
+
+
+def _draft(session: Session, product_id: int, item_id: int, revision: int):
+    product = _require_product(session, product_id)
+    item = session.get(ContentItem, item_id)
+    if not item or item.product_id != product_id:
+        raise HTTPException(404, "Article not found")
+    if item.status != ContentItemStatus.AWAITING_APPROVAL or item.revision != revision:
+        raise HTTPException(409, "Article changed. Refresh before reviewing.")
+    channel = session.get(Channel, item.channel_id)
+    if not channel or channel.product_id != product_id:
+        raise HTTPException(404, "Channel not found")
+    return product, channel, item
+
+
+def _save_review(session: Session, item: ContentItem, **changes) -> ContentItem:
+    # Compare and update in one statement so two browser tabs cannot approve different text.
+    result = session.execute(
+        update(ContentItem)
+        .where(
+            ContentItem.id == item.id,
+            ContentItem.status == ContentItemStatus.AWAITING_APPROVAL,
+            ContentItem.revision == item.revision,
+        )
+        .values(**changes)
+    )
+    if not result.rowcount:
+        raise HTTPException(409, "Article changed. Refresh before reviewing.")
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+@router.patch("/{product_id}/{item_id}")
+def edit_article(
+    product_id: int, item_id: int, payload: ArticleEdit, session: SessionDep
+) -> ContentItem:
+    product, channel, item = _draft(session, product_id, item_id, payload.revision)
+    brief = session.exec(
+        select(StrategyBrief).where(StrategyBrief.product_id == product_id)
+    ).first()
+    if not brief:
+        raise HTTPException(409, "Missing strategy brief")
+    raw = thread_utm_links(payload.body, product, channel, item, strip_generated=True)
+    error = check_content(payload.title, raw, brief, product)
+    if error:
+        raise HTTPException(422, error)
+    body = thread_utm_links(payload.body, product, channel, item)
+    return _save_review(session, item, title=payload.title, body=body, revision=item.revision + 1)
+
+
+@router.get("/{product_id}/{item_id}/preview")
+def preview_article(product_id: int, item_id: int, revision: int, session: SessionDep) -> dict:
+    product, channel, item = _draft(session, product_id, item_id, revision)
+    root = workspace_path(product.slug) / "site"
+    return {"html": render_article(item, product, channel, root, preview=True)}
+
+
+@router.post("/{product_id}/{item_id}/{decision}")
+def decide_article(
+    product_id: int,
+    item_id: int,
+    decision: Literal["approve", "reject"],
+    payload: Review,
+    session: SessionDep,
+) -> ContentItem:
+    _, _, item = _draft(session, product_id, item_id, payload.revision)
+    status = ContentItemStatus.APPROVED if decision == "approve" else ContentItemStatus.REJECTED
+    return _save_review(session, item, status=status)

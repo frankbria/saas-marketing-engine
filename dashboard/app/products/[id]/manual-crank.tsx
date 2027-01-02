@@ -19,7 +19,7 @@ function isCrankable(channel: Channel): boolean {
 }
 
 // S4.1.1: run the crank now instead of waiting for the hourly tick and the (weekly by default)
-// cadence. Available only once the product is live — the same gate the scheduler applies.
+// cadence. Before launch only a held blog can generate.
 export function ManualCrank({
   productId,
   lifecycleState,
@@ -36,7 +36,12 @@ export function ManualCrank({
   const [channelId, setChannelId] = useState<string>("")
 
   const live = lifecycleState === "live"
-  const crankable = channels.filter(isCrankable)
+  const setup = ["setup_ready", "setup_done", "qa"].includes(lifecycleState)
+  const crankable = channels.filter(
+    (c) =>
+      isCrankable(c) &&
+      (live || (setup && c.type === "blog" && c.require_approval))
+  )
 
   async function run() {
     setBusy(true)
@@ -45,7 +50,11 @@ export function ManualCrank({
     try {
       const job = await triggerCrank(
         productId,
-        channelId === "" ? undefined : Number(channelId)
+        !live
+          ? crankable[0].id
+          : channelId === ""
+            ? undefined
+            : Number(channelId)
       )
       setQueued(job.job_id)
       router.refresh()
@@ -80,7 +89,7 @@ export function ManualCrank({
           <Button
             type="button"
             variant="outline"
-            disabled={!live || busy || crankable.length === 0}
+            disabled={busy || crankable.length === 0}
             onClick={run}
           >
             {busy ? "Queueing…" : "Crank now"}
@@ -90,9 +99,9 @@ export function ManualCrank({
 
       {!live && (
         <p className="text-sm text-muted-foreground">
-          Available once the product is live (currently{" "}
-          <span className="font-mono">{lifecycleState}</span>). The crank only
-          runs after go-live.
+          {crankable.length
+            ? "Draft a blog article for review. Approved articles wait for launch."
+            : "Before launch, enable blog approval in setup or QA to draft an article."}
         </p>
       )}
 
@@ -106,8 +115,8 @@ export function ManualCrank({
       {live && crankable.length > 0 && (
         <p className="text-sm text-muted-foreground">
           Generates now, off-cadence — this does not shift the next scheduled
-          crank. Generated items still publish on the next publish tick and obey
-          the usual pacing.
+          crank. Articles requiring approval wait for review before normal
+          pacing.
         </p>
       )}
 

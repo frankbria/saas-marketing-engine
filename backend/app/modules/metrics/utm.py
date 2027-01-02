@@ -50,7 +50,14 @@ def _marketing_host(marketing_domain: str) -> str:
     return domain.lower()
 
 
-def thread_utm_links(body: str, product: Product, channel: Channel, item: ContentItem) -> str:
+def thread_utm_links(
+    body: str,
+    product: Product,
+    channel: Channel,
+    item: ContentItem,
+    *,
+    strip_generated: bool = False,
+) -> str:
     """Rewrite every link in `body` pointing at `product.marketing_domain` to carry this item's
     UTM params, merging with any existing query string (ours win on key collision). Bodies with no
     `marketing_domain` or no matching link are returned unchanged."""
@@ -68,6 +75,12 @@ def thread_utm_links(body: str, product: Product, channel: Channel, item: Conten
         parts = urlsplit(core)
         if parts.netloc.lower() != host:
             return raw
+        if strip_generated:
+            # The editor round-trips already attributed links. Ignore only exact fields
+            # generated for this item, keeping all other query text intact for the guard.
+            fields = {urlencode({key: value}) for key, value in params.items()}
+            remaining = "&".join(field for field in parts.query.split("&") if field not in fields)
+            return parts._replace(query=remaining).geturl() + suffix
         query = dict(parse_qsl(parts.query, keep_blank_values=True))
         query.update(params)
         new_query = urlencode(query)

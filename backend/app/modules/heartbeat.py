@@ -52,13 +52,13 @@ def _published_count(session: Session, channel_id: int, since: datetime, now: da
     ).one()
 
 
-def _failed_count(session: Session, channel_id: int) -> int:
+def _status_count(session: Session, channel_id: int, status: ContentItemStatus) -> int:
     return session.exec(
         select(func.count())
         .select_from(ContentItem)
         .where(
             ContentItem.channel_id == channel_id,
-            ContentItem.status == ContentItemStatus.PUBLISH_FAILED,
+            ContentItem.status == status,
         )
     ).one()
 
@@ -120,7 +120,8 @@ def build_digest(session: Session, product: Product, now: datetime) -> dict:
             "channel_id": ch.id,
             "channel_type": ch.type.value,
             "published": _published_count(session, ch.id, since, now),
-            "failed": _failed_count(session, ch.id),
+            "failed": _status_count(session, ch.id, ContentItemStatus.PUBLISH_FAILED),
+            "awaiting_approval": _status_count(session, ch.id, ContentItemStatus.AWAITING_APPROVAL),
             "reach": _reach(session, ch.id, since, now),
         }
         for ch in channels

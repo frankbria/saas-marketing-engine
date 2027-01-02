@@ -304,3 +304,15 @@ def test_budget_exceeded_blocks(session):
     job = enqueue(session, "setup_channels", product_id=product.id)
     with pytest.raises(RuntimeError, match="budget"):
         setup_product_channels(job, session, generate=_stub_generate())
+
+
+def test_setup_holds_only_blog_and_preserves_setting(session):
+    from sqlmodel import select
+
+    product = _make_product(session)
+    for hold in (True, False):
+        job = enqueue(session, "setup_channels", product_id=product.id, require_approval=hold)
+        setup_product_channels(job, session, generate=_stub_generate())
+        session.commit()
+        held = [ch.type for ch in session.exec(select(Channel)).all() if ch.require_approval]
+        assert held == [ChannelType.BLOG]

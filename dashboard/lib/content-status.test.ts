@@ -9,6 +9,9 @@ import { statusBadgeClass, statusLabel } from "./content-status"
 // (backend/tests/test_dashboard_types.py).
 const ALL_STATUSES: ContentItemStatus[] = [
   "generated",
+  "awaiting_approval",
+  "approved",
+  "rejected",
   "critic_passed",
   "critic_failed",
   "guard_failed",

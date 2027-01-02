@@ -4,13 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ title | default("Articles") }}</title>
-  {% if "favicon.png" in assets %}<link rel="icon" href="/favicon.png" type="image/png">{% endif %}
+  {% if not preview and "favicon.png" in assets %}<link rel="icon" href="/favicon.png" type="image/png">{% endif %}
   <meta name="description" content="{{ description | default('Articles from ' ~ product.name) }}">
-  <link rel="stylesheet" href="/site.css">
+  {% if preview %}
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+  <style>{{ css | safe }}</style>
+  {% else %}  <link rel="stylesheet" href="/site.css">{% endif %}
 </head>
 <body>
   <header>
-    <a class="brand" href="/">{% if "logo.png" in assets %}<img src="/logo.png" alt="">{% endif %}{{ product.name }}</a>
+    <a class="brand" href="/">{% if "logo.png" in assets %}<img src="{{ logo or '/logo.png' }}" alt="">{% endif %}{{ product.name }}</a>
     {% if posts is defined %}<a href="/">Home</a>{% else %}<a href="/blog/">All articles</a>{% endif %}
   </header>
   <main class="reading">
@@ -35,7 +38,7 @@
     {% endif %}
     {% include "legal.html.j2" %}
   </main>
-  {% if product.external_signup_url %}
+  {% if product.external_signup_url and not preview %}
   <script>
     (function () {
       var API = {{ api_base_url | tojson }};
