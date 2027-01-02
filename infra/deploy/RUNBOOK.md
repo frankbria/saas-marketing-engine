@@ -17,7 +17,7 @@ the box**.
 | `/srv/sme/workspace` | per-product workspaces — **this is nginx's document root** (S4.5.1/#78) |
 | `/srv/sme/sme.db` | SQLite (WAL) |
 | `/etc/sme/sme.env` | environment + secrets, `root:sme` `0640` |
-| `/etc/nginx/sme-sites/` | engine-generated vhosts (sme-owned; pulled in by `conf.d/sme-sites.conf`) |
+| `/etc/nginx/sme-sites/` | engine-generated vhosts (sme-owned; pulled in by `sites-enabled/zz-sme-sites.conf`) |
 | `/etc/nginx/snippets/sme-*.conf` | ACME + public-API includes |
 | `/etc/nginx/snippets/sme-tls/<domain>/` | per-domain TLS, written by `enable-tls.sh` |
 | `/usr/local/sbin/sme-nginx-reload` | the one command `sme` may run as root |
@@ -102,18 +102,48 @@ The symlink swap is a single `rename(2)`, so the units never observe a missing `
 `init_db` only adds tables/columns. Rolling back to a release that predates a new column is safe
 (the column is ignored); rolling back across a *data* change is not. Check what changed first.
 
+## Shared nginx hosts
+
+Use the Debian nginx layout with `conf.d/*.conf` followed by `sites-enabled/*`.
+Keep the existing host's default server first on each shared listener. The SME
+include sorts late. It does not designate a default server. Check the order with
+`nginx -T` if other vhost names also start with `zz`.
+
+Back up the include files and per-domain TLS snippets outside the nginx globs.
+Run `infra/deploy/provision.sh` as root. It moves the include out of
+`/etc/nginx/conf.d/sme-sites.conf` to `/etc/nginx/sites-enabled/zz-sme-sites.conf`,
+accepts an existing equivalent late include, and refuses symlinks or unexpected
+directives. A failed `nginx -t` restores the previous include layout. Provisioning
+does not reload nginx. Activate with `/usr/local/sbin/sme-nginx-reload` after a
+migration. The helper tests before reloading. Check that the bare address and
+an unknown host still reach their original site.
+
 ## TLS for a product domain
 
 Prerequisites: the domain's DNS A record points at this box, and `setup_site` has already run for
 that product (the generated vhost is what carries the ACME include).
 
 ```bash
-/opt/sme/current/infra/deploy/enable-tls.sh acme.example
+/opt/sme/current/infra/deploy/enable-tls.sh example.com
 ```
 
-The script refuses to call certbot until it has *proved* the challenge path is served, so a
-misconfiguration costs a local 404 rather than a failed validation against Let's Encrypt's
-per-domain weekly rate limit.
+The script probes the local challenge path first. Before calling Certbot it uses
+`dig` (dnsutils) to find the enclosing zone and asks every listed name server
+directly for the domain's A records. Each must give an authoritative answer and
+all returned addresses must match local IPv4 addresses from `ip` (iproute2).
+For a NAT host, set `SME_TLS_IPV4` to the expected public IPv4 address. A timeout,
+missing record or mismatch stops issuance. Wait for DNS propagation and retry.
+This check targets direct A records. It does not follow aliases or verify AAAA records.
+A certificate valid for more than 30 days skips DNS checks and issuance.
+
+Rerun the same command on previously patched hosts. It replaces `tls.conf`
+and `redirect.conf` in the domain's snippet directory and calls the checked
+reload helper. HTTP requests redirect with 301, preserving path and query.
+Loopback requests remain on HTTP for verification. The ACME challenge path
+also stays available directly over HTTP for renewal. Check both HTTP and
+HTTPS from outside the server. To roll back, restore the backed-up snippets
+and include layout, remove newly added files with no predecessor, and run
+`/usr/local/sbin/sme-nginx-reload`.
 
 **Why the ACME include exists at all:** #78 added `location ~ /\. { deny all; }` to every generated
 vhost to hide atomic-write sidecars. That regex matches any path containing `/.` — including
