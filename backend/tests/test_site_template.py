@@ -168,6 +168,28 @@ def test_render_autoescapes_ai_copy():
     assert "&lt;script&gt;" in html
 
 
+def test_render_sets_description_and_open_graph_tags():
+    html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")
+    assert '<meta name="description" content="From outline to manuscript, fast.">' in html
+    assert '<meta property="og:type" content="website">' in html
+    assert '<meta property="og:title" content="Finish your book">' in html
+    assert '<meta property="og:description" content="From outline to manuscript, fast.">' in html
+
+
+def test_render_escapes_copy_in_meta_tags():
+    html = site_mod.render_site(
+        "auto-author",
+        _stub_content(headline='"><script>alert(1)</script>', subhead='"><img src=x>'),
+        api_base_url="https://api.x.com",
+    )
+    title = "&#34;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
+    subhead = "&#34;&gt;&lt;img src=x&gt;"
+    assert f'<meta property="og:title" content="{title}">' in html
+    assert f'<meta property="og:description" content="{subhead}">' in html
+    assert f'<meta name="description" content="{subhead}">' in html
+    assert "<script>alert(1)" not in html and "<img src=x>" not in html
+
+
 def test_render_labels_email_input():
     """Email input has an associated visually hidden <label> for screen readers."""
     html = site_mod.render_site("auto-author", _stub_content(), api_base_url="https://api.x.com")

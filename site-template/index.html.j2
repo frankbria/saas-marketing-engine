@@ -6,6 +6,9 @@
   <title>{{ content.headline }}</title>
   {% if "favicon.png" in assets %}<link rel="icon" href="/favicon.png" type="image/png">{% endif %}
   <meta name="description" content="{{ content.meta_description }}">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ content.headline }}">
+  <meta property="og:description" content="{{ content.subhead }}">
   {% if css %}<style>{{ css | safe }}</style>{% else %}
   <link rel="stylesheet" href="/site.css">
   {% endif %}
